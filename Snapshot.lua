@@ -1,0 +1,175 @@
+local addonName, ns = ...
+
+-- What the character is right now: who, talents, gear, stats, spells,
+-- action bars and macros. Stored as ns.Char().snapshot.
+
+local SLOTS = {
+    [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest", [6] = "Waist",
+    [7] = "Legs", [8] = "Feet", [9] = "Wrist", [10] = "Hands", [11] = "Ring 1",
+    [12] = "Ring 2", [13] = "Trinket 1", [14] = "Trinket 2", [15] = "Back",
+    [16] = "Main hand", [17] = "Off hand", [18] = "Ranged",
+}
+local STAT_NAMES = { "Strength", "Agility", "Stamina", "Intellect", "Spirit" }
+
+local function ItemLevel(link)
+    if C_Item and C_Item.GetDetailedItemLevelInfo then
+        local level = ns.Try("item level", C_Item.GetDetailedItemLevelInfo, link)
+        if level then return level end
+    end
+    local _, _, _, level = (C_Item and C_Item.GetItemInfo or GetItemInfo)(link)
+    return level
+end
+
+local function ItemStats(link)
+    local fn = (C_Item and C_Item.GetItemStats) or GetItemStats
+    local stats = fn and ns.Try("item stats", fn, link)
+    if type(stats) ~= "table" then return nil end
+    local parts = {}
+    for key, value in pairs(stats) do
+        local label = _G[key] or key
+        parts[#parts + 1] = tostring(value) .. " " .. tostring(label)
+    end
+    table.sort(parts)
+    return table.concat(parts, ", ")
+end
+
+local function Gear()
+    local gear = {}
+    for slot = 1, 18 do
+        if SLOTS[slot] then
+            local link = GetInventoryItemLink("player", slot)
+            if link then
+                local info = { (C_Item and C_Item.GetItemInfo or GetItemInfo)(link) }
+                local enchant = tonumber(link:match("item:%d+:(%d*)") or "") or 0
+                gear[#gear + 1] = {
+                    slot = SLOTS[slot], name = info[1] or link:match("%[(.-)%]"),
+                    quality = info[3], level = ItemLevel(link), required = info[5],
+                    kind = info[9] and _G[info[9]] or info[9], subtype = info[7],
+                    enchanted = enchant > 0, stats = ItemStats(link),
+                }
+            else
+                gear[#gear + 1] = { slot = SLOTS[slot], empty = true }
+            end
+        end
+    end
+    return gear
+end
+
+local function Stats()
+    local stats = {}
+    for index, name in ipairs(STAT_NAMES) do
+        local _, effective = UnitStat("player", index)
+        stats[#stats + 1] = { name, ns.Plain(effective) }
+    end
+    local function Add(name, fn, ...)
+        local value = fn and ns.Try("stat " .. name, fn, ...)
+        if type(value) == "number" then stats[#stats + 1] = { name, value } end
+    end
+    Add("Health", UnitHealthMax, "player")
+    Add("Mana/power", UnitPowerMax, "player")
+    Add("Armor", function() local _, armor = UnitArmor("player"); return armor end)
+    Add("Attack power", function() local base, plus, minus = UnitAttackPower("player"); return base + plus + minus end)
+    Add("Ranged attack power", function() local base, plus, minus = UnitRangedAttackPower("player"); return base + plus + minus end)
+    Add("Melee crit %", GetCritChance)
+    Add("Ranged crit %", GetRangedCritChance)
+    Add("Spell crit %", function()
+        local best = 0
+        for school = 2, 7 do best = math.max(best, GetSpellCritChance(school) or 0) end
+        return best
+    end)
+    Add("Spell power", function()
+        local best = 0
+        for school = 2, 7 do best = math.max(best, GetSpellBonusDamage(school) or 0) end
+        return best
+    end)
+    Add("Healing power", GetSpellBonusHealing)
+    Add("Hit % (melee)", GetHitModifier)
+    Add("Hit % (spell)", GetSpellHitModifier)
+    Add("Dodge %", GetDodgeChance)
+    Add("Parry %", GetParryChance)
+    Add("Block %", GetBlockChance)
+    Add("Mana regen (out of casting)", function() local base = GetManaRegen(); return base and math.floor(base * 5 + 0.5) end)
+    Add("Melee speed", function() return (UnitAttackSpeed("player")) end)
+    return stats
+end
+
+local function Spellbook()
+    local list = {}
+    ns.Try("spellbook", function()
+        local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+        local future = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.FutureSpell
+        for line = 1, C_SpellBook.GetNumSpellBookSkillLines() do
+            local info = C_SpellBook.GetSpellBookSkillLineInfo(line)
+            if info and not info.shouldHide and not info.offSpecID then
+                for index = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
+                    local item = C_SpellBook.GetSpellBookItemInfo(index, bank)
+                    local learned = not (type(item) == "table" and ((future and item.itemType == future) or item.isOffSpec))
+                    if learned and type(item) == "table" and not item.isPassive then
+                        local name = C_SpellBook.GetSpellBookItemName(index, bank)
+                        if type(name) == "string" then list[#list + 1] = name end
+                    end
+                end
+            end
+        end
+    end)
+    return list
+end
+
+local function Bars()
+    local bars = {}
+    for slot = 1, 120 do
+        local kind, id = GetActionInfo(slot)
+        if kind then
+            local name
+            if kind == "spell" then name = ns.SpellNameOf(id)
+            elseif kind == "macro" then name = "macro: " .. tostring(GetMacroInfo(id))
+            elseif kind == "item" then name = "item: " .. tostring((C_Item and C_Item.GetItemNameByID or GetItemInfo)(id))
+            else name = kind end
+            bars[#bars + 1] = { slot = slot, name = name }
+        end
+    end
+    return bars
+end
+
+local function Macros()
+    local list = {}
+    for index = 1, 138 do
+        local name, _, body = GetMacroInfo(index)
+        if name then list[#list + 1] = { name = name, body = body } end
+    end
+    return list
+end
+
+function ns.TakeSnapshot()
+    local snap = {}
+    snap.time = date("%Y-%m-%d %H:%M")
+    snap.name = UnitName("player")
+    snap.region = GetCurrentRegionName and GetCurrentRegionName()
+    snap.realm = GetRealmName and GetRealmName()
+    snap.class = UnitClass("player")
+    snap.race = UnitRace("player")
+    snap.level = UnitLevel("player")
+    snap.zone = GetRealZoneText and GetRealZoneText()
+    snap.xp, snap.xpMax = UnitXP("player"), UnitXPMax("player")
+    snap.money = GetMoney and GetMoney()
+    local talents = ns.Try("talents", ns.ReadTalents)
+    if talents then
+        snap.talentSource = talents.source
+        snap.unspent = talents.unspent
+        snap.trees, snap.talents = {}, {}
+        for _, tree in ipairs(talents.trees or {}) do snap.trees[tree] = 0 end
+        for _, entry in ipairs(talents.list or {}) do
+            if (entry.rank or 0) > 0 then
+                snap.talents[#snap.talents + 1] = { name = entry.name, tree = entry.tree, rank = entry.rank, max = entry.max }
+                if entry.tree then snap.trees[entry.tree] = (snap.trees[entry.tree] or 0) + entry.rank end
+            end
+        end
+    end
+    snap.gear = ns.Try("gear", Gear)
+    snap.stats = ns.Try("stats", Stats)
+    snap.spells = Spellbook()
+    snap.bars = ns.Try("action bars", Bars)
+    snap.macros = ns.Try("macros", Macros)
+    ns.Char().snapshot = snap
+    return snap
+end
