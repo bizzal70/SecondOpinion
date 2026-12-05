@@ -22,6 +22,7 @@ local AREA_ICON = {
     Talents = "Interface\\Icons\\INV_Misc_Book_09",
     Gear = "Interface\\Icons\\INV_Chest_Plate01",
     Bars = "Interface\\Icons\\INV_Misc_Note_01",
+    Pace = "Interface\\Icons\\INV_Misc_Map_01",
 }
 local FIGHT_ICON = "Interface\\Icons\\INV_Sword_04"
 local DEATH_ICON = "Interface\\Icons\\Ability_Rogue_FeignDeath"
@@ -296,6 +297,22 @@ local function CharacterRows(a)
         info = { title = "Action bars and macros", sub = #(snap.bars or {}) .. " buttons in use, " .. #(snap.macros or {}) .. " macros",
             saw = #off > 0 and ("Spells you know that are on no button and in no macro: " .. table.concat(off, ", ") .. ".") or "Every spell you know is on a button or in a macro.",
             sawHead = "Spells off your bars" } }
+    -- Leveling pace, from SessionRecap.
+    local okPace, pace, state = pcall(ns.Pace)
+    if okPace and pace then
+        rows[#rows + 1] = { kind = "char", icon = AREA_ICON.Pace, title = "Leveling pace",
+            desc = ns.Duration(pace.seconds) .. " this session, " .. pace.fightShare .. "% in fights",
+            status = pace.xpHour and (ns.Fmt(pace.xpHour) .. " XP/hour") or "",
+            info = { title = "Leveling pace", sub = "This play session, from SessionRecap",
+                saw = table.concat(ns.PaceLines(pace), "\n"), sawHead = "Your session" } }
+    elseif okPace then
+        local how = state == "installed, not running" and "SessionRecap is installed but turned off: turn it on in the AddOns list at the character screen."
+            or state == "no session yet" and "SessionRecap is running: the pace shows once this session has a minute or two in it."
+            or "SessionRecap (free on CurseForge, same author) tallies your play session: time, experience and money an hour, quests, deaths and flying. With it running, SecondOpinion adds your leveling pace here and in the report, and spots when your experience an hour drops."
+        rows[#rows + 1] = { kind = "char", icon = AREA_ICON.Pace, title = "Leveling pace",
+            desc = state == "no session yet" and "starting" or "needs SessionRecap", status = "",
+            info = { title = "Leveling pace", saw = how, sawHead = "How to see it" } }
+    end
     -- Damage mix for the period.
     local bars, total = {}, 0
     for spell, amount in pairs(a.now.bySpell or {}) do bars[#bars + 1] = { spell, amount }; total = total + amount end

@@ -49,7 +49,7 @@ local function Start()
     local t = Now()
     fight = {
         date = date("%Y-%m-%d %H:%M:%S"), start = t, zone = GetRealZoneText and GetRealZoneText(),
-        level = UnitLevel("player"), casts = {}, fails = {}, errors = {}, enemies = {}, seen = {}, session = ns.session,
+        level = UnitLevel("player"), casts = {}, fails = {}, errors = {}, enemies = {}, seen = {}, session = ns.session, at = time and time() or nil,
     }
     -- An opener cast up to 3 seconds before the fight counts as its first cast.
     for _, cast in ipairs(recent) do

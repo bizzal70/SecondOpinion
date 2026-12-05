@@ -10,6 +10,8 @@ local now = 1000
 GetTime = function() return now end
 local function Wait(seconds) now = now + seconds end
 date = os.date
+CLOCK = 100000
+time = function() return CLOCK end
 UnitName = function(unit) if unit == "target" then return TARGET end return "Bizzal" end
 GetCurrentRegionName = function() return "US" end
 GetRealmName = function() return "" end
@@ -229,3 +231,26 @@ check(said:find("a second", 1, true) and said:find("idle", 1, true), "after a fi
 SecondOpinionWindow:Hide()
 SecondOpinionMinimapButton.__scripts.OnClick(SecondOpinionMinimapButton, "RightButton")
 check(SecondOpinionWindow.__shown, "right-click on the minimap button opens the window at Ask my AI")
+
+-- Leveling pace, from SessionRecap.
+check(SecondOpinionDB.report:find("Not available: SessionRecap is not installed", 1, true), "without SessionRecap the report says the pace isn't available")
+C_AddOns.IsAddOnLoaded = function(name) return name == "SessionRecap" end
+SessionRecapCharDB = {
+    current = { start = CLOCK - 3600, last = CLOCK, away = 0, xp = 6000, levels = 1, quests = 7, deaths = 2, flying = 900, flights = 2, earned = 50000, spent = 10000 },
+    history = { { start = 0, last = 7200, xp = 24000 }, { start = 0, last = 300, xp = 99999 } },
+}
+local pace = ns.Pace()
+check(pace and pace.xpHour == 6000, "experience an hour from SessionRecap's session (" .. tostring(pace and pace.xpHour) .. ")")
+check(pace.usualXPHour == 12000, "the usual pace leaves out sessions under 10 minutes")
+check(pace.fightSeconds > 0 and pace.fightShare < 5, "time in fights comes from SecondOpinion's own fights")
+check(pace.flyShare == 25, "a quarter of the session was flying")
+local paced = ns.Analyze("session")
+local found = {}
+for _, finding in ipairs(paced.findings) do found[#found + 1] = finding.title .. ": " .. finding.saw end
+found = table.concat(found, " | ")
+check(found:find("Experience an hour down 50%", 1, true), "a slower session than usual is a finding: " .. found)
+check(found:find("2 deaths (each one costs the run back)", 1, true) and found:find("25% of the time flying", 1, true), "it says what the session had in it")
+check(found:find("Only 1% of your play time is fighting", 1, true) or found:find("of your play time is fighting", 1, true), "little time in fights is a finding")
+SlashCmdList.SECONDOPINION("ask")
+check(SecondOpinionDB.report:find("## Leveling pace (from the SessionRecap addon)", 1, true) and SecondOpinionDB.report:find("6000 an hour", 1, true), "the report has the leveling pace")
+check(AllTexts():find("Leveling pace", 1, true), "the window lists the leveling pace under Your character")

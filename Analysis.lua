@@ -302,10 +302,13 @@ function ns.Analyze(period)
             "Not every spell needs a button, but any you'd use in a fight should have one. Drag them from your spellbook (P).")
     end
 
+    -- Leveling pace, when SessionRecap is running.
+    if ns.PaceFindings then pcall(ns.PaceFindings, Add) end
+
     -- Fix first, then worth doing, then going well; within each, the most
     -- telling area first, then the order found.
     local order = { fix = 1, worth = 2, good = 3 }
-    local areas = { Survival = 1, Talents = 2, Rotation = 3, Damage = 4, Gear = 5, Bars = 6 }
+    local areas = { Survival = 1, Talents = 2, Rotation = 3, Damage = 4, Gear = 5, Bars = 6, Pace = 7 }
     table.sort(out.findings, function(x, y)
         if order[x.level] ~= order[y.level] then return order[x.level] < order[y.level] end
         local ax, ay = areas[x.area] or 9, areas[y.area] or 9

@@ -221,6 +221,14 @@ function ns.BuildReport(fights, top)
     lines[#lines + 1] = "_SecondOpinion " .. tostring(version) .. ", written " .. date("%Y-%m-%d %H:%M") .. "_"
     lines[#lines + 1] = ""
     if char.snapshot then CharacterPart(lines, char.snapshot) end
+    local okPace, pace, state = pcall(ns.Pace)
+    lines[#lines + 1] = "## Leveling pace (from the SessionRecap addon)"
+    if okPace and pace then
+        for _, line in ipairs(ns.PaceLines(pace)) do lines[#lines + 1] = "- " .. line end
+    else
+        lines[#lines + 1] = "- Not available: SessionRecap is " .. tostring(okPace and state or "unreadable") .. "."
+    end
+    lines[#lines + 1] = ""
     FightsPart(lines, fights or char.fights or {})
     ProbePart(lines)
     return table.concat(lines, "\n")
