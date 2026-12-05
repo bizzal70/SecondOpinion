@@ -1,8 +1,8 @@
 local addonName, ns = ...
 
--- A button on the minimap's rim. Click: "How am I doing?" since your last
--- ask. Right-click: the full report. Drag it around the rim to move it.
--- A number shows the fights recorded since your last ask.
+-- A button on the minimap's rim. Click: the window (how you're doing).
+-- Right-click: Ask my AI. Drag it around the rim to move it.
+-- A number shows the fights recorded since your last check-in.
 
 local button = CreateFrame("Button", addonName .. "MinimapButton", Minimap)
 button:SetSize(31, 31)
@@ -52,30 +52,20 @@ local function FollowCursor(self)
     Place()
 end
 
--- Fights recorded since the last ask.
-function ns.FightsSinceAsk()
-    local char = ns.Char()
-    local mark, n = char.lastAsk or 0, 0
-    for _, f in ipairs(char.fights or {}) do
-        if (f.id or 0) > mark then n = n + 1 end
-    end
-    return n
-end
-
 button:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", FollowCursor) end)
 button:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
 button:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
 button:SetScript("OnClick", function(self, mouse)
     GameTooltip:Hide()
-    ns.Ask(mouse == "RightButton" and "all" or nil)
+    if mouse == "RightButton" then ns.ShowAsk() else ns.ToggleWindow() end
 end)
 button:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:AddLine("SecondOpinion")
     local n = ns.FightsSinceAsk()
-    GameTooltip:AddLine(n .. " fight" .. (n == 1 and "" or "s") .. " since you last asked", 0.88, 0.86, 0.80)
-    GameTooltip:AddLine("Click: How am I doing?", 1, 1, 1)
-    GameTooltip:AddLine("Right-click: the full report for your AI", 1, 1, 1)
+    GameTooltip:AddLine(n .. " fight" .. (n == 1 and "" or "s") .. " since your last check-in", 0.88, 0.86, 0.80)
+    GameTooltip:AddLine("Click: how you're doing", 1, 1, 1)
+    GameTooltip:AddLine("Right-click: Ask my AI", 1, 1, 1)
     GameTooltip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end)
@@ -95,5 +85,5 @@ end
 
 -- The game's addon menu (the button by the minimap that lists addons).
 function SecondOpinion_OnAddonCompartmentClick(_, mouse)
-    ns.Ask(mouse == "RightButton" and "all" or nil)
+    if mouse == "RightButton" then ns.ShowAsk() else ns.ToggleWindow() end
 end

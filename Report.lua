@@ -227,11 +227,12 @@ function ns.BuildReport(fights, top)
 end
 
 function ns.WriteReport()
-    local ok, text = pcall(ns.BuildReport)
-    if ok and ns.HowAmIDoing then
-        local okHow, how = pcall(ns.HowAmIDoing)
-        if okHow then text = how .. "\n\n" .. text end
-    end
+    -- The period last asked about (Ask my AI), else the last 20 fights.
+    local period = SecondOpinionDB.reportPeriod or "recent"
+    local ok, text = pcall(function()
+        local a = ns.Analyze(period)
+        return ns.BuildReport(a.fights, ns.FindingsText(a))
+    end)
     if not ok then
         text = "SecondOpinion could not write the report: " .. tostring(text)
     end

@@ -1,88 +1,598 @@
 local addonName, ns = ...
 
--- The test window: the report in a box, already selected, to copy into any
--- AI chat. Escape or Close shuts it.
+-- SecondOpinion's window (Look.lua, shared with MacroKit and GamepadMacros):
+--   title bar: the period (Since check-in, This session, Last 20) and Options
+--   counts:    fights, damage per second, idle, deaths, talent build match
+--   left:      Fix first, Worth doing, Going well, Your fights, Your character
+--   right:     the chosen row: what was seen, what to do, the fight's casts
+--              on a timeline (idle stretches in red), damage by spell
+--   bottom:    Ask my AI (the report to copy, or where its file is), Check in now
+-- Mouse, touch and controller alike: the D-pad moves through it, A presses,
+-- B closes, Y is Ask my AI.
 
-local window
+local L = ns.Look
+local ACCENT = { 0.44, 0.76, 0.87 }
+local RED = { 1, 0.45, 0.4 }
+local LEVEL_COLOUR = { fix = { 1, 0.55, 0.5 }, worth = L.GOLD, good = L.GREEN }
+local DETAIL_WIDTH = 340
+local AREA_ICON = {
+    Rotation = "Interface\\Icons\\INV_Misc_PocketWatch_01",
+    Damage = "Interface\\Icons\\INV_Sword_04",
+    Survival = "Interface\\Icons\\Spell_Holy_PowerWordShield",
+    Talents = "Interface\\Icons\\INV_Misc_Book_09",
+    Gear = "Interface\\Icons\\INV_Chest_Plate01",
+    Bars = "Interface\\Icons\\INV_Misc_Note_01",
+}
+local FIGHT_ICON = "Interface\\Icons\\INV_Sword_04"
+local DEATH_ICON = "Interface\\Icons\\Ability_Rogue_FeignDeath"
 
-local function Build()
-    window = CreateFrame("Frame", "SecondOpinionWindow", UIParent, "BackdropTemplate")
-    window:SetSize(720, 520)
-    window:SetPoint("CENTER")
-    window:SetFrameStrata("DIALOG")
-    window:SetMovable(true)
-    window:EnableMouse(true)
-    window:RegisterForDrag("LeftButton")
-    window:SetScript("OnDragStart", window.StartMoving)
-    window:SetScript("OnDragStop", window.StopMovingOrSizing)
-    window:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1,
-    })
-    window:SetBackdropColor(0.05, 0.06, 0.08, 0.95)
-    window:SetBackdropBorderColor(0.44, 0.76, 0.87, 1)
-    tinsert(UISpecialFrames, "SecondOpinionWindow")
+local window, list, details, askCover, options, ticks, askBox
+local periodButtons, checkButton, askButton = {}, nil, nil
+local analysis, chosen, hovered
+local shown = {}
 
-    local title = window:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 14, -12)
-    title:SetText("SecondOpinion")
-    title:SetPoint("RIGHT", -14, 0)
-    title:SetJustifyH("LEFT")
-    window.title = title
-    local hint = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    hint:SetPoint("RIGHT", -14, 0)
-    hint:SetJustifyH("LEFT")
-    hint:SetText("Press Ctrl+C to copy the report, then paste it into Claude, ChatGPT or any AI chat. It's also saved in WTF\\...\\SavedVariables\\SecondOpinion.lua after /reload or logout.")
-    window.hint = hint
+local function DB() return SecondOpinionDB end
+local function Period() return DB().period or "checkin" end
 
-    local scroll = CreateFrame("ScrollFrame", nil, window, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 14, -60)
-    scroll:SetPoint("BOTTOMRIGHT", -34, 44)
-    local box = CreateFrame("EditBox", nil, scroll)
-    box:SetMultiLine(true)
-    box:SetAutoFocus(false)
-    box:SetFontObject(ChatFontNormal)
-    box:SetWidth(660)
-    box:SetScript("OnEscapePressed", function() window:Hide() end)
-    -- Typing in it does nothing: the report stays as written.
-    box:SetScript("OnTextChanged", function(self, user)
-        if user then self:SetText(window.text or ""); self:HighlightText() end
+---------------------------------------------------------------------------
+-- The details panel
+---------------------------------------------------------------------------
+
+local function MakeDetails(parent)
+    local panel = CreateFrame("Frame", nil, parent)
+    if panel.SetClipsChildren then panel:SetClipsChildren(true) end
+    L.Fill(panel, 0.085, 0.08, 0.08, 0.95)
+    L.Outline(panel, 0.3)
+    panel.title = L.Text(panel, "GameFontNormalLarge", "LEFT", true)
+    panel.sub = L.Text(panel, "GameFontHighlightSmall", "LEFT", true)
+    panel.sub:SetTextColor(0.7, 0.7, 0.7)
+    panel.sawHead = L.Text(panel, "GameFontNormalSmall")
+    panel.saw = L.Text(panel, "GameFontHighlight", "LEFT", true)
+    panel.todoHead = L.Text(panel, "GameFontNormalSmall")
+    panel.todo = L.Text(panel, "GameFontHighlight", "LEFT", true)
+    panel.lineHead = L.Text(panel, "GameFontNormalSmall")
+    -- The timeline: a cast is a tick, a stretch with nothing cast is red.
+    local line = CreateFrame("Frame", nil, panel)
+    line:SetHeight(16)
+    L.Fill(line, 1, 1, 1, 0.06)
+    line.marks, line.gaps = {}, {}
+    panel.line = line
+    panel.lineEnds = L.Text(panel, "GameFontDisableSmall", "RIGHT")
+    panel.barsHead = L.Text(panel, "GameFontNormalSmall")
+    panel.bars = {}
+    for index = 1, 5 do
+        local bar = CreateFrame("Frame", nil, panel)
+        bar:SetHeight(16)
+        bar.name = L.Text(bar, "GameFontHighlightSmall")
+        bar.name:SetPoint("LEFT")
+        bar.name:SetWidth(110)
+        bar.track = bar:CreateTexture(nil, "BACKGROUND")
+        bar.track:SetPoint("LEFT", 116, 0)
+        bar.track:SetPoint("RIGHT", -40, 0)
+        bar.track:SetHeight(8)
+        bar.track:SetColorTexture(1, 1, 1, 0.06)
+        bar.fill = bar:CreateTexture(nil, "ARTWORK")
+        bar.fill:SetPoint("LEFT", bar.track, "LEFT")
+        bar.fill:SetHeight(8)
+        bar.fill:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.9)
+        bar.pct = L.Text(bar, "GameFontDisableSmall", "RIGHT")
+        bar.pct:SetPoint("RIGHT")
+        bar.pct:SetWidth(36)
+        panel.bars[index] = bar
+    end
+    return panel
+end
+
+local function Timeline(panel, f, width)
+    local line = panel.line
+    for _, t in ipairs(line.marks) do t:Hide() end
+    for _, t in ipairs(line.gaps) do t:Hide() end
+    local duration = math.max(f.duration or 0, 1)
+    local function X(t) return math.max(0, math.min(1, t / duration)) * (width - 2) end
+    local function Gap(index, from, to)
+        local gap = line.gaps[index]
+        if not gap then
+            gap = line:CreateTexture(nil, "ARTWORK")
+            gap:SetColorTexture(RED[1], RED[2], RED[3], 0.45)
+            line.gaps[index] = gap
+        end
+        gap:ClearAllPoints()
+        gap:SetPoint("TOPLEFT", X(from), -3)
+        gap:SetSize(math.max(1, X(to) - X(from)), 10)
+        gap:Show()
+    end
+    local previous, gaps = 0, 0
+    for index, cast in ipairs(f.casts or {}) do
+        local at = math.max(cast.t or 0, 0)
+        if at - previous > 1.5 then gaps = gaps + 1; Gap(gaps, previous + 1.5, at) end
+        previous = at
+        local mark = line.marks[index]
+        if not mark then
+            mark = line:CreateTexture(nil, "OVERLAY")
+            mark:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+            line.marks[index] = mark
+        end
+        mark:ClearAllPoints()
+        mark:SetPoint("TOPLEFT", X(at), 0)
+        mark:SetSize(2, 16)
+        mark:Show()
+    end
+    if not f.died and duration - previous > 1.5 then gaps = gaps + 1; Gap(gaps, previous + 1.5, duration) end
+    panel.lineEnds:SetText(("0s to %ss"):format(ns.Fmt(f.duration)))
+end
+
+-- bars: { { name, amount } }, total.
+local function Bars(panel, bars, total)
+    for index, bar in ipairs(panel.bars) do
+        local entry = bars[index]
+        if entry and total and total > 0 then
+            bar.name:SetText(entry[1])
+            local share = entry[2] / total
+            bar.pct:SetText(math.floor(share * 100 + 0.5) .. "%")
+            bar.fill:SetWidth(math.max(1, (DETAIL_WIDTH - 24 - 156) * share))
+            bar:Show()
+        else
+            bar:Hide()
+        end
+    end
+end
+
+local function SpellBars(spells)
+    local out, total = {}, 0
+    for _, s in ipairs(spells or {}) do
+        if s.spell and s.total then out[#out + 1] = { s.spell, s.total }; total = total + s.total end
+    end
+    table.sort(out, function(a, b) return a[2] > b[2] end)
+    return out, total
+end
+
+-- info: title, sub, saw, sawHead, todo, todoHead, colour, fight, bars, total, barsHead
+local function ShowInfo(info)
+    local panel = details
+    local width = DETAIL_WIDTH - 24
+    local chain = {}
+    local function Put(region, text, gap)
+        if text == nil or text == "" then region:Hide(); return end
+        if region.SetText then region:SetText(text) end
+        region:SetWidth(width)
+        region:Show()
+        chain[#chain + 1] = { region, gap or 4 }
+    end
+    Put(panel.title, info.title or "")
+    local colour = info.colour or { 1, 0.92, 0.78 }
+    panel.title:SetTextColor(colour[1], colour[2], colour[3])
+    Put(panel.sub, info.sub, 2)
+    Put(panel.sawHead, info.saw and (info.sawHead or "What we saw"), 12)
+    Put(panel.saw, info.saw)
+    Put(panel.todoHead, info.todo and (info.todoHead or "What to do"), 10)
+    Put(panel.todo, info.todo)
+    if info.fight and #(info.fight.casts or {}) > 0 then
+        Put(panel.lineHead, info.lineHead or "Casts in that fight (red: nothing cast)", 12)
+        Timeline(panel, info.fight, width)
+        panel.line:SetWidth(width)
+        panel.line:Show()
+        chain[#chain + 1] = { panel.line, 4 }
+        panel.lineEnds:ClearAllPoints()
+        panel.lineEnds:SetPoint("TOPRIGHT", panel.line, "BOTTOMRIGHT", 0, -2)
+        panel.lineEnds:Show()
+    else
+        panel.lineHead:Hide(); panel.line:Hide(); panel.lineEnds:Hide()
+    end
+    local bars, total = info.bars, info.total
+    if not bars and info.fight and info.fight.meter and info.fight.meter.DamageDone then
+        bars, total = SpellBars(info.fight.meter.DamageDone.spells)
+    end
+    if bars and #bars > 0 then
+        Put(panel.barsHead, info.barsHead or "Where the damage came from", panel.line:IsShown() and 18 or 12)
+        Bars(panel, bars, total)
+        for _, bar in ipairs(panel.bars) do
+            if bar:IsShown() then bar:SetWidth(width); chain[#chain + 1] = { bar, 3 } end
+        end
+    else
+        panel.barsHead:Hide()
+        for _, bar in ipairs(panel.bars) do bar:Hide() end
+    end
+    local previous
+    for _, link in ipairs(chain) do
+        local region, gap = link[1], link[2]
+        region:ClearAllPoints()
+        if previous then region:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -gap)
+        else region:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -12) end
+        previous = region
+    end
+end
+
+---------------------------------------------------------------------------
+-- What each row shows, and its details
+---------------------------------------------------------------------------
+
+local function FightTitle(f)
+    local first = f.enemies and f.enemies[1] and f.enemies[1]:gsub(" %(level.-%)$", "") or "Unknown enemy"
+    local more = f.enemies and #f.enemies > 1 and (" and " .. (#f.enemies - 1) .. " more") or ""
+    return first .. more
+end
+
+local function FightStatus(f)
+    if f.died then return "|cffff7766died at " .. ns.Fmt(f.diedAt) .. "s|r" end
+    local done = f.meter and f.meter.DamageDone
+    return ns.Fmt(f.duration) .. "s" .. (done and done.perSecond and (" · " .. ns.Fmt(done.perSecond) .. "/s") or "")
+end
+
+local function FightInfo(f)
+    local parts = { ("%d casts in %ss; first at %ss; idle %ss (longest stall %ss)."):format(
+        #(f.casts or {}), ns.Fmt(f.duration), ns.Fmt(f.firstCast), ns.Fmt(f.idle), ns.Fmt(f.longestGap)) }
+    local fails = {}
+    for _, pair in ipairs(ns.Sorted(f.errors)) do fails[#fails + 1] = "\"" .. pair[1] .. "\" x" .. pair[2] end
+    if #fails > 0 then parts[#parts + 1] = "Failed: " .. table.concat(fails, ", ") .. "." end
+    local taken = f.meter and f.meter.DamageTaken
+    if taken and taken.total then parts[#parts + 1] = "Damage taken: " .. ns.Fmt(taken.total) .. "." end
+    local recap
+    if f.recap and #f.recap > 0 then
+        local hits = {}
+        for _, hit in ipairs(f.recap) do
+            hits[#hits + 1] = ("%ss before: %s%s, %s"):format(ns.Fmt(hit.before), tostring(hit.spell or "a hit"),
+                hit.from and (" from " .. hit.from) or "", ns.Fmt(hit.amount))
+        end
+        recap = table.concat(hits, "\n")
+    end
+    return {
+        title = FightTitle(f),
+        sub = tostring(f.date) .. " · " .. tostring(f.zone) .. " · level " .. tostring(f.level),
+        saw = table.concat(parts, " "), sawHead = "The fight",
+        todo = recap, todoHead = "The last hits before you died",
+        fight = f, colour = f.died and RED or nil,
+    }
+end
+
+local function CharacterRows(a)
+    local snap = ns.Char().snapshot or {}
+    local rows = {}
+    -- Talents.
+    local check = a.check
+    local talents = { kind = "char", icon = AREA_ICON.Talents, title = "Talents" }
+    if check then
+        talents.title = "Talents: " .. check.build.name
+        talents.status = check.match .. "% match"
+        talents.desc = check.chosen and "the build you follow in TalentMate" or "the closest researched build"
+        local steps = {}
+        for _, step in ipairs(check.todo) do if #steps < 4 then steps[#steps + 1] = ("Level %d: %s %d/%s"):format(step.level, step.talent, step.rank, tostring(step.max)) end end
+        for _, step in ipairs(check.upcoming) do if #steps < 5 then steps[#steps + 1] = ("Level %d: %s %d/%s"):format(step.level, step.talent, step.rank, tostring(step.max)) end end
+        local trees = {}
+        for tree, points in pairs(snap.trees or {}) do trees[#trees + 1] = tree .. " " .. points end
+        table.sort(trees)
+        talents.info = {
+            title = check.build.name, sub = tostring(check.build.spec) .. " · " .. check.match .. "% of your " .. check.spent .. " points match",
+            saw = (check.build.summary or "") .. (#trees > 0 and ("\nYour points: " .. table.concat(trees, ", ") .. ".") or ""),
+            sawHead = "The build", todo = #steps > 0 and table.concat(steps, "\n") or "You have every point this build takes at your level.",
+            todoHead = "Next in the build",
+        }
+    else
+        talents.desc = "from level 10"
+        talents.info = { title = "Talents", saw = "Talent points start at level 10. SecondOpinion then checks them against researched Forever builds." }
+    end
+    rows[#rows + 1] = talents
+    -- Gear.
+    local levels, count, empty = 0, 0, {}
+    local lines = {}
+    for _, item in ipairs(snap.gear or {}) do
+        if item.empty then empty[#empty + 1] = item.slot
+        else
+            if type(item.level) == "number" then levels = levels + item.level; count = count + 1 end
+            lines[#lines + 1] = item.slot .. ": " .. tostring(item.name) .. " (" .. tostring(item.level or "?") .. ")"
+        end
+    end
+    local average = count > 0 and math.floor(levels / count + 0.5) or nil
+    rows[#rows + 1] = { kind = "char", icon = AREA_ICON.Gear, title = "Gear",
+        desc = count .. " items worn" .. (#empty > 0 and (", " .. #empty .. " slots empty") or ""),
+        status = average and ("item level " .. average) or "",
+        info = { title = "Gear", sub = average and ("Average item level " .. average .. " at level " .. tostring(snap.level)) or nil,
+            saw = #lines > 0 and table.concat(lines, "\n") or "Nothing worn.", sawHead = "What you wear",
+            todo = #empty > 0 and ("Empty: " .. table.concat(empty, ", ") .. ".") or nil, todoHead = "Empty slots" } }
+    -- Bars.
+    local off = ns.SpellsOffBars(snap)
+    rows[#rows + 1] = { kind = "char", icon = AREA_ICON.Bars, title = "Action bars and macros",
+        desc = #(snap.bars or {}) .. " buttons, " .. #(snap.macros or {}) .. " macros",
+        status = #off > 0 and (#off .. " spells off bars") or "",
+        info = { title = "Action bars and macros", sub = #(snap.bars or {}) .. " buttons in use, " .. #(snap.macros or {}) .. " macros",
+            saw = #off > 0 and ("Spells you know that are on no button and in no macro: " .. table.concat(off, ", ") .. ".") or "Every spell you know is on a button or in a macro.",
+            sawHead = "Spells off your bars" } }
+    -- Damage mix for the period.
+    local bars, total = {}, 0
+    for spell, amount in pairs(a.now.bySpell or {}) do bars[#bars + 1] = { spell, amount }; total = total + amount end
+    table.sort(bars, function(x, y) return x[2] > y[2] end)
+    if #bars > 0 then
+        rows[#rows + 1] = { kind = "char", icon = AREA_ICON.Damage, title = "Where your damage comes from",
+            desc = bars[1][1] .. " does " .. ns.Pct(bars[1][2], total) .. "%", status = ns.Fmt(a.now.dps) .. "/s",
+            info = { title = "Where your damage comes from", sub = (a.label or "") .. " · " .. ns.Fmt(total) .. " damage in all",
+                bars = bars, total = total, barsHead = "By spell" } }
+    end
+    return rows
+end
+
+local function InfoFor(item)
+    if not item then return { title = "SecondOpinion", saw = "Pick a row to see it here." } end
+    if item.kind == "finding" then
+        local f = item.finding
+        return { title = f.title, sub = f.area .. " · " .. ({ fix = "fix first", worth = "worth doing", good = "going well" })[f.level],
+            saw = f.saw, todo = f.todo, fight = f.fight, colour = LEVEL_COLOUR[f.level] }
+    elseif item.kind == "fight" then
+        return FightInfo(item.fight)
+    elseif item.kind == "start" then
+        return { title = "Getting started", saw = "SecondOpinion records every fight by itself: what you cast and when, what failed and why, the game's damage meter, and any death.",
+            todo = "Fight a few enemies, then come back here. Ask my AI turns it all into a report for Claude, ChatGPT or any AI chat." }
+    end
+    return item.info
+end
+
+local function Fill(row, item)
+    row.add:Hide()
+    row.tag:SetText("")
+    row.icon:SetDesaturated(false)
+    if item.kind == "finding" then
+        local f = item.finding
+        row.icon:SetTexture(AREA_ICON[f.area] or ns.ICON)
+        row.name:SetText(f.title)
+        local colour = LEVEL_COLOUR[f.level]
+        row.name:SetTextColor(colour[1], colour[2], colour[3])
+        row.desc:SetText(f.area)
+        row.status:SetText("")
+    elseif item.kind == "fight" then
+        local f = item.fight
+        row.icon:SetTexture(f.died and DEATH_ICON or FIGHT_ICON)
+        row.name:SetText(FightTitle(f))
+        row.name:SetTextColor(1, 1, 1)
+        row.desc:SetText(tostring(f.date):sub(12, 16) .. " · " .. tostring(f.zone))
+        row.status:SetText(FightStatus(f))
+    else
+        row.icon:SetTexture(item.icon or ns.ICON)
+        row.name:SetText(item.title)
+        row.name:SetTextColor(1, 1, 1)
+        row.desc:SetText(item.desc or "")
+        row.status:SetText(item.status or "")
+    end
+end
+
+---------------------------------------------------------------------------
+-- Refresh
+---------------------------------------------------------------------------
+
+local function ShowDetails()
+    local item = hovered or chosen
+    ShowInfo(InfoFor(item))
+end
+
+local function Choose(item)
+    chosen = item
+    list:Mark(item)
+    ShowDetails()
+end
+
+local function Refresh()
+    if not window then return end
+    local okSnap = pcall(ns.TakeSnapshot)
+    analysis = ns.Analyze(Period())
+    local a = analysis
+    local snap = ns.Char().snapshot or {}
+    window.subtitle:SetText(("%s, level %s %s · %s"):format(tostring(snap.name), tostring(snap.level), tostring(snap.class), a.label or ""))
+    for _, button in ipairs(periodButtons) do
+        local on = button.key == Period()
+        button.fill:SetColorTexture(on and ACCENT[1] * 0.45 or 1, on and ACCENT[2] * 0.45 or 1, on and ACCENT[3] * 0.45 or 1, on and 1 or 0.07)
+    end
+
+    -- The list.
+    local entries = {}
+    local keep = {}
+    local function Section(title, items)
+        if #items == 0 then return end
+        entries[#entries + 1] = { head = title }
+        for _, item in ipairs(items) do entries[#entries + 1] = { item = item }; keep[#keep + 1] = item end
+    end
+    local groups = { fix = {}, worth = {}, good = {} }
+    for _, f in ipairs(a.findings) do table.insert(groups[f.level], { kind = "finding", finding = f, key = "f:" .. f.title }) end
+    if #a.fights == 0 and #a.findings == 0 then Section("Getting started", { { kind = "start", key = "start" } }) end
+    Section("Fix first", groups.fix)
+    Section("Worth doing", groups.worth)
+    Section("Going well", groups.good)
+    local fights = {}
+    for _, f in ipairs(a.fights) do
+        if #fights < 25 and not ns.TinyFight(f) then fights[#fights + 1] = { kind = "fight", fight = f, key = "fight:" .. tostring(f.id) } end
+    end
+    Section("Your fights (" .. #fights .. ")", fights)
+    local chars = CharacterRows(a)
+    for _, row in ipairs(chars) do row.key = "char:" .. row.title:match("^[^:]+") end
+    Section("Your character", chars)
+    list:Set(entries, Fill)
+
+    -- The counts.
+    local now, before = a.now, a.before
+    local change = ""
+    if now.dps and before.dps and before.dps > 0 then
+        local pct = ns.Pct(now.dps - before.dps, before.dps)
+        change = pct >= 0 and (" (up " .. pct .. "%)") or (" (down " .. -pct .. "%)")
+    end
+    local chips = {
+        { "fights", now.all, L.BLUE },
+        { "per second" .. change, now.dps and ns.Fmt(now.dps) or "-", L.GOLD },
+        { "idle", now.fights > 0 and (now.idlePct .. "%") or "-", now.idlePct >= 25 and RED or L.GREEN },
+        { "deaths", now.deaths, now.deaths > 0 and RED or L.GREY },
+    }
+    if a.check then chips[#chips + 1] = { "talent build", a.check.match .. "%", a.check.match >= 80 and L.GREEN or L.GOLD } end
+    L.SetStats(window, chips)
+
+    L.Layout(window, 420)
+    list.frame:ClearAllPoints()
+    list.frame:SetPoint("TOPLEFT", window.body, "TOPLEFT")
+    list.frame:SetPoint("BOTTOMRIGHT", window.body, "BOTTOMRIGHT", -(DETAIL_WIDTH + L.GAP), 0)
+    details:ClearAllPoints()
+    details:SetPoint("TOPRIGHT", window.body, "TOPRIGHT")
+    details:SetPoint("BOTTOMRIGHT", window.body, "BOTTOMRIGHT")
+    details:SetWidth(DETAIL_WIDTH)
+
+    -- The chosen row stays chosen if it's still there; else the first.
+    local found
+    for _, item in ipairs(keep) do
+        if chosen and item.key == chosen.key then found = item end
+    end
+    chosen = found or keep[1]
+    hovered = nil
+    list:Mark(chosen)
+    ShowDetails()
+
+    local char = ns.Char()
+    window.foot.hint:SetText(char.lastAskTime and ("Last check-in: " .. char.lastAskTime) or "No check-in yet: Since check-in counts every fight.")
+end
+ns.RefreshWindow = function()
+    if window and window:IsShown() then pcall(Refresh) end
+    if ns.UpdateMinimapButton then ns.UpdateMinimapButton() end
+end
+
+---------------------------------------------------------------------------
+-- Ask my AI, and Options
+---------------------------------------------------------------------------
+
+local function BuildAsk()
+    askCover = L.Cover(window, "Ask your AI")
+    local intro = L.Text(askCover, "GameFontHighlight", "LEFT", true)
+    intro:SetPoint("TOPLEFT", 16, -44)
+    intro:SetPoint("TOPRIGHT", -16, -44)
+    askCover.intro = intro
+    local box = CreateFrame("Frame", nil, askCover)
+    box:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -10)
+    box:SetPoint("BOTTOMRIGHT", -16, 56)
+    L.Fill(box, 0, 0, 0, 0.5)
+    L.Outline(box, 0.3)
+    local scroll = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 6, -6)
+    scroll:SetPoint("BOTTOMRIGHT", -26, 6)
+    askBox = CreateFrame("EditBox", nil, scroll)
+    askBox:SetMultiLine(true)
+    askBox:SetAutoFocus(false)
+    askBox:SetFontObject(ChatFontNormal)
+    askBox:SetWidth(L.WIDTH - 90)
+    askBox:SetScript("OnEscapePressed", function() askCover:Hide() end)
+    askBox:SetScript("OnTextChanged", function(self, user)
+        if user then self:SetText(askCover.text or ""); self:HighlightText() end
     end)
-    scroll:SetScrollChild(box)
-    window.box = box
-
-    local close = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
-    close:SetSize(100, 24)
-    close:SetPoint("BOTTOMRIGHT", -14, 12)
-    close:SetText(CLOSE or "Close")
-    close:SetScript("OnClick", function() window:Hide() end)
-
-    local select = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
-    select:SetSize(140, 24)
-    select:SetPoint("RIGHT", close, "LEFT", -8, 0)
-    select:SetText("Select all")
-    select:SetScript("OnClick", function() window.box:SetFocus(); window.box:HighlightText() end)
-
-    local full = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
-    full:SetSize(120, 24)
-    full:SetPoint("RIGHT", select, "LEFT", -8, 0)
-    full:SetText("Full report")
-    full:SetScript("OnClick", function() ns.Ask("all") end)
-
-    local count = window:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    count:SetPoint("BOTTOMLEFT", 14, 18)
-    window.count = count
+    scroll:SetScrollChild(askBox)
+    local select = L.Button(askCover, "Select all", function() askBox:SetFocus(); askBox:HighlightText() end, nil, 110, 30)
+    select:SetPoint("BOTTOMLEFT", 16, 14)
 end
 
-function ns.ShowWindow(text, heading)
-    if not window then Build() end
-    text = text or SecondOpinionDB.report or ""
-    window.title:SetText("SecondOpinion" .. (heading and (": " .. heading) or ""))
-    window.text = text
-    window.box:SetText(text)
-    local fights = #(ns.Char().fights or {})
-    window.count:SetText(("%d fights recorded, %d characters of report"):format(fights, #text))
+local function OpenAsk()
+    if not askCover then BuildAsk() end
+    local a = analysis or ns.Analyze(Period())
+    local text = ns.BuildReport(a.fights, ns.FindingsText(a))
+    -- The saved file holds what was asked for, too.
+    SecondOpinionDB.report, SecondOpinionDB.reportPeriod = text, Period()
+    askCover.text = text
+    askBox:SetText(text)
+    askCover.intro:SetText(("Copy this into Claude, ChatGPT or any AI chat and ask what to improve. It covers %s: %d fights, your talents, gear, bars and macros.\n|cffaaaaaaOn a PC it's selected: press Ctrl+C. On a handheld or phone: /reload or log out, then give your AI the file WTF\\Account\\(your account)\\SavedVariables\\SecondOpinion.lua.|r"):format(
+        (a.label or ""):lower(), #a.fights))
+    if options then options:Hide() end
+    askCover:Show()
+    askBox:SetFocus()
+    askBox:HighlightText()
+end
+ns.OpenAsk = OpenAsk
+
+local function BuildOptions()
+    options = L.Cover(window, "Options")
+    ticks = {}
+    local y = -50
+    local function Add(key, tick)
+        tick:SetPoint("TOPLEFT", 16, y)
+        tick:SetPoint("RIGHT", options, "RIGHT", -16, 0)
+        ticks[key] = tick
+        y = y - 48
+    end
+    Add("button", L.Tick(options, "Show the minimap button", "Click: this window. Right-click: Ask my AI. Drag to move it.", function()
+        SecondOpinionDB.minimapButton = SecondOpinionDB.minimapButton == false
+        ns.UpdateMinimapButton()
+        ticks.button:SetTicked(SecondOpinionDB.minimapButton ~= false)
+    end))
+    Add("after", L.Tick(options, "A line in chat after each fight", "Damage per second against your recent average, idle time and failed presses.", function()
+        SecondOpinionDB.afterFight = not SecondOpinionDB.afterFight
+        ticks.after:SetTicked(SecondOpinionDB.afterFight)
+    end))
+    options:SetScript("OnShow", function()
+        ticks.button:SetTicked(SecondOpinionDB.minimapButton ~= false)
+        ticks.after:SetTicked(SecondOpinionDB.afterFight)
+    end)
+end
+
+---------------------------------------------------------------------------
+-- Building the window
+---------------------------------------------------------------------------
+
+local function Create()
+    window = L.Window({ name = addonName .. "Window", title = "SecondOpinion", icon = ns.ICON, accent = ACCENT, db = SecondOpinionDB })
+    window:SetScript("OnHide", function()
+        if askCover then askCover:Hide() end
+        if options then options:Hide() end
+    end)
+    if ns.CloseWithPadB then ns.CloseWithPadB(window, addonName .. "Window") end
+
+    local optionsButton = L.Button(window.head, "Options", function()
+        if askCover then askCover:Hide() end
+        if options:IsShown() then options:Hide() else options:Show() end
+    end, nil, 84, 30)
+    optionsButton:SetPoint("RIGHT", window.close, "LEFT", -8, 0)
+    local anchor = optionsButton
+    for index = #ns.PERIODS, 1, -1 do
+        local p = ns.PERIODS[index]
+        local button = L.Button(window.head, p.label, function()
+            SecondOpinionDB.period = p.key
+            chosen = nil
+            Refresh()
+        end, nil, 70, 30)
+        button.key = p.key
+        button:SetPoint("RIGHT", anchor, "LEFT", index == #ns.PERIODS and -16 or -4, 0)
+        anchor = button
+        periodButtons[#periodButtons + 1] = button
+    end
+
+    list = L.List(window.body, {
+        rowHeight = function() return 40 end,
+        onSelect = function(row) Choose(row.item) end,
+        onHover = function(row) hovered = row and row.item or nil; ShowDetails() end,
+    })
+    details = MakeDetails(window.body)
+    -- The controller's cursor arriving on a row chooses it.
+    local follow = window.SmartNavigationOnSelect
+    window.SmartNavigationOnSelect = function(self, button)
+        if follow then follow(self, button) end
+        local row = button and button.lookRow
+        if row and row.item then pcall(Choose, row.item) end
+    end
+
+    askButton = L.Button(window.foot, "Ask my AI", OpenAsk, "go", 130, 34)
+    askButton:SetPoint("LEFT", L.PAD, 0)
+    if ns.DPad then ns.DPad.Go(askButton) end
+    checkButton = L.Button(window.foot, "Check in now", function()
+        ns.CheckIn()
+        SecondOpinionDB.period = "checkin"
+        chosen = nil
+        Refresh()
+        L.SetNotice(window, "Checked in. Since check-in now counts from here: play a while, then come back.", nil, nil, false)
+        Refresh()
+        C_Timer.After(5, function() if window:IsShown() then L.SetNotice(window, nil); Refresh() end end)
+    end, nil, 130, 34)
+    checkButton:SetPoint("LEFT", askButton, "RIGHT", L.GAP, 0)
+    window.foot.hint:SetWidth(300)
+    BuildOptions()
+end
+
+function ns.ToggleWindow(show)
+    if not window then Create() end
+    if window:IsShown() and show == nil then window:Hide(); return end
     window:Show()
-    window.box:SetFocus()
-    window.box:HighlightText()
+    Refresh()
+    C_Timer.After(0, function() if window:IsShown() then pcall(Refresh) end end)
 end
+
+function ns.ShowAsk()
+    ns.ToggleWindow(true)
+    OpenAsk()
+end
+
+function ns.WindowShown() return window ~= nil and window:IsShown() end

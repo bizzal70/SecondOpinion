@@ -13,7 +13,7 @@ local STAT_NAMES = { "Strength", "Agility", "Stamina", "Intellect", "Spirit" }
 
 local function ItemLevel(link)
     if C_Item and C_Item.GetDetailedItemLevelInfo then
-        local level = ns.Try("item level", C_Item.GetDetailedItemLevelInfo, link)
+        local level = ns.Read("item level", C_Item.GetDetailedItemLevelInfo, link)
         if level then return level end
     end
     local _, _, _, level = (C_Item and C_Item.GetItemInfo or GetItemInfo)(link)
@@ -22,7 +22,7 @@ end
 
 local function ItemStats(link)
     local fn = (C_Item and C_Item.GetItemStats) or GetItemStats
-    local stats = fn and ns.Try("item stats", fn, link)
+    local stats = fn and ns.Read("item stats", fn, link)
     if type(stats) ~= "table" then return nil end
     local parts = {}
     for key, value in pairs(stats) do
@@ -62,7 +62,7 @@ local function Stats()
         stats[#stats + 1] = { name, ns.Plain(effective) }
     end
     local function Add(name, fn, ...)
-        local value = fn and ns.Try("stat " .. name, fn, ...)
+        local value = fn and ns.Read("stat " .. name, fn, ...)
         if type(value) == "number" then stats[#stats + 1] = { name, value } end
     end
     Add("Health", UnitHealthMax, "player")
@@ -95,10 +95,11 @@ end
 
 local function Spellbook()
     local list = {}
-    ns.Try("spellbook", function()
+    ns.Read("spellbook", function()
         local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
         local future = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.FutureSpell
-        for line = 1, C_SpellBook.GetNumSpellBookSkillLines() do
+        -- Line 1 is General (Auto Attack, professions' openers and such): left out.
+        for line = 2, C_SpellBook.GetNumSpellBookSkillLines() do
             local info = C_SpellBook.GetSpellBookSkillLineInfo(line)
             if info and not info.shouldHide and not info.offSpecID then
                 for index = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
@@ -152,7 +153,7 @@ function ns.TakeSnapshot()
     snap.zone = GetRealZoneText and GetRealZoneText()
     snap.xp, snap.xpMax = UnitXP("player"), UnitXPMax("player")
     snap.money = GetMoney and GetMoney()
-    local talents = ns.Try("talents", ns.ReadTalents)
+    local talents = ns.Read("talents", ns.ReadTalents)
     if talents then
         snap.talentSource = talents.source
         snap.unspent = talents.unspent
@@ -165,11 +166,11 @@ function ns.TakeSnapshot()
             end
         end
     end
-    snap.gear = ns.Try("gear", Gear)
-    snap.stats = ns.Try("stats", Stats)
+    snap.gear = ns.Read("gear", Gear)
+    snap.stats = ns.Read("stats", Stats)
     snap.spells = Spellbook()
-    snap.bars = ns.Try("action bars", Bars)
-    snap.macros = ns.Try("macros", Macros)
+    snap.bars = ns.Read("action bars", Bars)
+    snap.macros = ns.Read("macros", Macros)
     ns.Char().snapshot = snap
     return snap
 end

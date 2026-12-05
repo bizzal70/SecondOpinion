@@ -9,7 +9,8 @@ local addonName, ns = ...
 -- show is noted in the report's "What SecondOpinion could read" part, not
 -- guessed at.
 
-ns.MAX_FIGHTS = 40
+ns.MAX_FIGHTS = 60
+ns.ICON = "Interface\\Icons\\INV_Misc_Spyglass_02"
 
 function ns.Print(msg)
     print("|cff6fc3dfSecondOpinion|r: " .. tostring(msg))
@@ -32,7 +33,7 @@ function ns.Plain(value, what)
 end
 
 -- pcall that records how it went under a name.
-function ns.Try(what, fn, ...)
+function ns.Read(what, fn, ...)
     if not fn then ns.Note(what, "missing"); return nil end
     local results = { pcall(fn, ...) }
     if not results[1] then
@@ -73,35 +74,24 @@ frame:SetScript("OnEvent", function(self, event, arg)
     if event == "ADDON_LOADED" and arg == addonName then
         SecondOpinionDB = SecondOpinionDB or {}
     elseif event == "PLAYER_LOGIN" then
-        ns.Char()
+        local char = ns.Char()
+        -- "This session": the fights since this login.
+        char.sessions = (char.sessions or 0) + 1
+        ns.session = char.sessions
         ns.FightsStart()
         if C_Timer then
-            C_Timer.After(3, function() ns.TakeSnapshot(); ns.WriteReport() end)
+            C_Timer.After(3, function() pcall(ns.TakeSnapshot); pcall(ns.WriteReport) end)
         end
         if ns.UpdateMinimapButton then ns.UpdateMinimapButton() end
-        ns.Print("recording (test build). Click the spyglass on the minimap: How am I doing?")
+        if not SecondOpinionDB.greeted then
+            SecondOpinionDB.greeted = true
+            ns.Print("recording your fights. Click the spyglass by the minimap to see how you're doing.")
+        end
     elseif event == "PLAYER_LOGOUT" then
         pcall(ns.TakeSnapshot)
         pcall(ns.WriteReport)
     end
 end)
-
--- Opens the window. mode "all": the full report, every fight kept.
--- Otherwise "How am I doing?": the fights since the last ask, then marks
--- the spot so the next ask starts from here.
-function ns.Ask(mode)
-    ns.TakeSnapshot()
-    ns.WriteReport()
-    if mode == "all" then
-        ns.ShowWindow(SecondOpinionDB.report, "the full report, every fight kept")
-        return
-    end
-    local how, since = ns.HowAmIDoing()
-    local text = ns.BuildReport(#since > 0 and since or nil, how)
-    ns.MarkAsked()
-    ns.ShowWindow(text, "How am I doing?")
-    if ns.UpdateMinimapButton then ns.UpdateMinimapButton() end
-end
 
 SLASH_SECONDOPINION1 = "/so"
 SLASH_SECONDOPINION2 = "/secondopinion"
@@ -110,12 +100,20 @@ SlashCmdList.SECONDOPINION = function(msg)
     if msg == "clear" then
         ns.Char().fights = {}
         ns.Print("fights cleared for this character.")
+        if ns.RefreshWindow then ns.RefreshWindow() end
     elseif msg == "button" then
         SecondOpinionDB.minimapButton = SecondOpinionDB.minimapButton == false
         ns.UpdateMinimapButton()
-        ns.Print(SecondOpinionDB.minimapButton and "minimap button shown." or "minimap button hidden (/so button brings it back).")
+        ns.Print(SecondOpinionDB.minimapButton ~= false and "minimap button shown." or "minimap button hidden (/so button brings it back).")
+    elseif msg == "ask" or msg == "ai" then
+        ns.ShowAsk()
+    elseif msg == "checkin" or msg == "check in" then
+        ns.CheckIn()
+        ns.Print("checked in: Since check-in counts from here.")
+        if ns.RefreshWindow then ns.RefreshWindow() end
+    elseif msg == "help" or msg == "?" then
+        ns.Print("/so opens the window; /so ask: the report for your AI; /so checkin: start a new check-in; /so button: the minimap button; /so clear: forget this character's fights. Found a bug? /so errors.")
     else
-        ns.Ask(msg == "all" and "all" or nil)
+        ns.ToggleWindow()
     end
 end
-

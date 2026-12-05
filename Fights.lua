@@ -49,7 +49,7 @@ local function Start()
     local t = Now()
     fight = {
         date = date("%Y-%m-%d %H:%M:%S"), start = t, zone = GetRealZoneText and GetRealZoneText(),
-        level = UnitLevel("player"), casts = {}, fails = {}, errors = {}, enemies = {}, seen = {},
+        level = UnitLevel("player"), casts = {}, fails = {}, errors = {}, enemies = {}, seen = {}, session = ns.session,
     }
     -- An opener cast up to 3 seconds before the fight counts as its first cast.
     for _, cast in ipairs(recent) do
@@ -65,17 +65,17 @@ local function MeterSession(kind)
     local T = Enum and Enum.DamageMeterType
     if not (C_DamageMeter and T and T[kind]) then return nil end
     local session, source, how
-    local sessions = ns.Try("meter: sessions list", C_DamageMeter.GetAvailableCombatSessions)
+    local sessions = ns.Read("meter: sessions list", C_DamageMeter.GetAvailableCombatSessions)
     local last = type(sessions) == "table" and sessions[#sessions]
     if last and last.sessionID then
-        session = ns.Try("meter: session by id", C_DamageMeter.GetCombatSessionFromID, last.sessionID, T[kind])
-        source = ns.Try("meter: your spells by id", C_DamageMeter.GetCombatSessionSourceFromID, last.sessionID, T[kind], UnitGUID("player"))
+        session = ns.Read("meter: session by id", C_DamageMeter.GetCombatSessionFromID, last.sessionID, T[kind])
+        source = ns.Read("meter: your spells by id", C_DamageMeter.GetCombatSessionSourceFromID, last.sessionID, T[kind], UnitGUID("player"))
         how = "session " .. tostring(last.sessionID) .. " (" .. tostring(ns.Plain(last.name)) .. ")"
     end
     if not session and Enum.DamageMeterSessionType then
         local current = Enum.DamageMeterSessionType.Current
-        session = ns.Try("meter: current session", C_DamageMeter.GetCombatSessionFromType, current, T[kind])
-        source = source or ns.Try("meter: your spells (current)", C_DamageMeter.GetCombatSessionSourceFromType, current, T[kind], UnitGUID("player"))
+        session = ns.Read("meter: current session", C_DamageMeter.GetCombatSessionFromType, current, T[kind])
+        source = source or ns.Read("meter: your spells (current)", C_DamageMeter.GetCombatSessionSourceFromType, current, T[kind], UnitGUID("player"))
         how = "current session"
     end
     if type(session) ~= "table" then return nil end
@@ -112,16 +112,16 @@ local function ReadRecap(saved)
     if not (C_DeathRecap and C_DeathRecap.GetRecapEvents) then ns.Note("death recap", "missing"); return end
     local id
     local T = Enum and Enum.DamageMeterType
-    local sessions = C_DamageMeter and ns.Try("meter: sessions list", C_DamageMeter.GetAvailableCombatSessions)
+    local sessions = C_DamageMeter and ns.Read("meter: sessions list", C_DamageMeter.GetAvailableCombatSessions)
     local last = type(sessions) == "table" and sessions[#sessions]
     if last and T and T.DamageTaken then
-        local session = ns.Try("meter: session by id", C_DamageMeter.GetCombatSessionFromID, last.sessionID, T.DamageTaken)
+        local session = ns.Read("meter: session by id", C_DamageMeter.GetCombatSessionFromID, last.sessionID, T.DamageTaken)
         for _, who in ipairs(type(session) == "table" and session.combatSources or {}) do
             if ns.Plain(who.isLocalPlayer) then id = ns.Plain(who.deathRecapID, "death recap id") end
         end
     end
     if not id or id <= 0 then ns.Note("death recap", "no recap id"); return end
-    local events = ns.Try("death recap", C_DeathRecap.GetRecapEvents, id)
+    local events = ns.Read("death recap", C_DeathRecap.GetRecapEvents, id)
     if type(events) ~= "table" then return end
     local hits, newest = {}, nil
     for _, e in ipairs(events) do
@@ -144,7 +144,7 @@ end
 -- every half second until it shows (up to 10 seconds).
 local function ReadMeter(saved, tries)
     if not C_DamageMeter then ns.Note("damage meter", "missing"); return end
-    local available, reason = ns.Try("meter: available", C_DamageMeter.IsDamageMeterAvailable)
+    local available, reason = ns.Read("meter: available", C_DamageMeter.IsDamageMeterAvailable)
     ns.Note("meter: available", tostring(available) .. (reason and reason ~= "" and (" (" .. tostring(reason) .. ")") or ""))
     if InCombatLockdown and InCombatLockdown() and tries < 20 then
         C_Timer.After(0.5, function() pcall(ReadMeter, saved, tries + 1) end)
@@ -163,7 +163,8 @@ local function ReadMeter(saved, tries)
     saved.meter = meter
     if saved.died then pcall(ReadRecap, saved) end
     ns.WriteReport()
-    if ns.UpdateMinimapButton then ns.UpdateMinimapButton() end
+    if SecondOpinionDB.afterFight then pcall(ns.AfterFightLine, saved) end
+    if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
 local function Stop()

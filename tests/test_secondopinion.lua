@@ -1,0 +1,231 @@
+-- SecondOpinion end to end, for a level 24 Forever paladin: fights are
+-- recorded (casts, failed presses, the damage meter after the fight, a
+-- death and its recap), the window lists what to fix with its evidence,
+-- the periods and check-in work, and Ask my AI holds the report.
+local function check(cond, what) if not cond then error("CHECK FAILED: " .. what, 2) end; io.write("pass  ", what, "\n") end
+
+-- The game, as far as SecondOpinion looks at it.
+CLASS = "PALADIN"
+local now = 1000
+GetTime = function() return now end
+local function Wait(seconds) now = now + seconds end
+date = os.date
+UnitName = function(unit) if unit == "target" then return TARGET end return "Bizzal" end
+GetCurrentRegionName = function() return "US" end
+GetRealmName = function() return "" end
+UnitRace = function() return "Human" end
+UnitLevel = function(unit) if unit == "target" then return 23 end return 24 end
+GetRealZoneText = function() return "Westfall" end
+UnitXP = function() return 500 end
+UnitXPMax = function() return 2000 end
+GetMoney = function() return 123456 end
+TARGET = "Defias Pillager"
+UnitExists = function() return TARGET ~= nil end
+UnitCanAttack = function() return true end
+UnitIsDead = function() return false end
+UnitClassification = function() return "normal" end
+UnitHealth = function() return 300 end
+UnitHealthMax = function() return 400 end
+UnitPowerMax = function() return 300 end
+UnitStat = function(_, i) return 10, 20 + i end
+UnitArmor = function() return 100, 500 end
+UnitAttackPower = function() return 200, 20, 0 end
+GetCritChance = function() return 5 end
+UnitGUID = function() return "Player-1" end
+issecretvalue = function(v) return type(v) == "table" and v.secret == true end
+local ITEMS = {
+    [1] = { "Old Cap", 8 }, [5] = { "Chain Vest", 22 }, [7] = { "Chain Leggings", 21 }, [8] = { "Boots", 20 },
+    [16] = { "Two-Handed Sword", 23 },
+}
+GetInventoryItemLink = function(_, slot)
+    local item = ITEMS[slot]
+    if item then return "|Hitem:" .. slot .. ":0:0|h[" .. item[1] .. "]|h" end
+end
+GetItemInfo = function(link)
+    for slot, item in pairs(ITEMS) do
+        if link:find(item[1], 1, true) then return item[1], link, 2, item[2], 10, "Armor", "Mail", 1, "INVTYPE_CHEST" end
+    end
+end
+-- Spellbook: line 1 is General, line 2 the class.
+local BOOK = { { "Auto Attack" }, { "Holy Strike", "Judgement", "Seal of Righteousness", "Consecration", "Holy Light" } }
+C_SpellBook = {
+    GetNumSpellBookSkillLines = function() return #BOOK end,
+    GetSpellBookSkillLineInfo = function(line)
+        local offset = 0
+        for i = 1, line - 1 do offset = offset + #BOOK[i] end
+        return { itemIndexOffset = offset, numSpellBookItems = #BOOK[line] }
+    end,
+    GetSpellBookItemInfo = function() return { isPassive = false } end,
+    GetSpellBookItemName = function(index)
+        for _, line in ipairs(BOOK) do
+            if index <= #line then return line[index] end
+            index = index - #line
+        end
+    end,
+}
+local SPELLS = { [1] = "Holy Strike", [2] = "Judgement", [3] = "Seal of Righteousness", [4] = "Consecration", [9] = "Fire Bolt" }
+C_Spell.GetSpellName = function(id) return SPELLS[id] end
+ACTIONS[1] = { kind = "spell", id = 1 }
+ACTIONS[2] = { kind = "spell", id = 2 }
+ACTIONS[3] = { kind = "macro", id = 1 }
+MACROS[1] = { name = "Seal", icon = 1, body = "#showtooltip\n/cast Seal of Righteousness" }
+-- Talents: 15 points, mostly Retribution as the build has them.
+GetNumTalentTabs = function() return 3 end
+local TABS = { "Holy", "Protection", "Retribution" }
+local TALENTS = { Holy = {}, Protection = { { "Toughness", 3, 5 } },
+    Retribution = { { "Benediction", 5, 5 }, { "Improved Judgement", 2, 2 }, { "Improved Seal of the Crusader", 0, 3 }, { "Deflection", 5, 5 } } }
+GetTalentTabInfo = function(tab) return nil, TABS[tab] end
+GetNumTalents = function(tab) return #TALENTS[TABS[tab]] end
+GetTalentInfo = function(tab, i) local t = TALENTS[TABS[tab]][i]; return t[1], nil, nil, nil, t[2], t[3] end
+UnitCharacterPoints = function() return 0 end
+C_AddOns = { IsAddOnLoaded = function() return false end, DoesAddOnExist = function() return false end,
+    GetAddOnMetadata = function() return "test" end }
+-- The damage meter, hidden for the first read after a fight (as Forever does).
+local SECRET = { secret = true }
+MeterHidden = 0
+local function Session(kind)
+    local hidden = MeterHidden > 0
+    local amounts = { DamageDone = 900, HealingDone = 100, DamageTaken = 400, AvoidableDamageTaken = 80, Interrupts = 0 }
+    return {
+        durationSeconds = 12, totalAmount = amounts[kind],
+        combatSources = { { isLocalPlayer = true, totalAmount = hidden and SECRET or amounts[kind], amountPerSecond = 75, deathRecapID = DEATH_RECAP or 0 } },
+    }
+end
+Enum = Enum or {}
+Enum.DamageMeterType = { DamageDone = 0, HealingDone = 2, DamageTaken = 7, AvoidableDamageTaken = 8, Interrupts = 5 }
+Enum.DamageMeterSessionType = { Overall = 0, Current = 1 }
+C_DamageMeter = {
+    IsDamageMeterAvailable = function() return true, "" end,
+    GetAvailableCombatSessions = function() return { { sessionID = 3, name = "fight" } } end,
+    GetCombatSessionFromID = function(_, kind)
+        for name, value in pairs(Enum.DamageMeterType) do if value == kind then return Session(name) end end
+    end,
+    GetCombatSessionSourceFromID = function(_, kind)
+        if kind == Enum.DamageMeterType.DamageDone then
+            if MeterHidden > 0 then MeterHidden = MeterHidden - 1 end
+            return { totalAmount = 900, combatSpells = { { spellID = 1, totalAmount = 500 }, { spellID = 2, totalAmount = 400 } } }
+        end
+        if kind == Enum.DamageMeterType.AvoidableDamageTaken then
+            return { totalAmount = 80, combatSpells = { { spellID = 9, totalAmount = 80, creatureName = "Riverpaw Mystic", isAvoidable = true } } }
+        end
+        return { totalAmount = 0, combatSpells = {} }
+    end,
+}
+C_DeathRecap = { GetRecapEvents = function()
+    return { { timestamp = 10, spellName = "Fire Bolt", sourceName = "Riverpaw Mystic", amount = 120, currentHP = 40 },
+        { timestamp = 8, event = "SWING_DAMAGE", sourceName = "Riverpaw Brute", amount = 60, currentHP = 160 } }
+end }
+
+local ns = LoadAddon(ADDON_DIR, "SecondOpinion")
+Fire("ADDON_LOADED", "SecondOpinion")
+Fire("PLAYER_LOGIN")
+RunAfters()
+check(SecondOpinionMinimapButton and SecondOpinionMinimapButton.__shown, "the minimap button shows")
+check(ns.session == 1, "the first login is session 1")
+
+-- A fight: an opener just before, casts, an idle stretch, failed presses.
+local function Fight(opts)
+    opts = opts or {}
+    Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 3)
+    Wait(1)
+    IN_COMBAT = true
+    Fire("PLAYER_REGEN_DISABLED")
+    Wait(0.5); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 1)
+    for _ = 1, opts.errors or 0 do Fire("UI_ERROR_MESSAGE", 50, "Out of range."); Fire("UNIT_SPELLCAST_FAILED", "player", "a", 2) end
+    Wait(opts.idle or 1.5); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 2)
+    Wait(1.5); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 1)
+    Wait(1.5)
+    if opts.die then DEATH_RECAP = 7; Fire("PLAYER_DEAD") end
+    IN_COMBAT = false
+    Fire("PLAYER_REGEN_ENABLED")
+    -- The meter reads (and retries while it's hidden).
+    for _ = 1, 6 do RunAfters() end
+    DEATH_RECAP = nil
+end
+
+MeterHidden = 1
+Fight({ errors = 3, idle = 6 })
+local char = ns.Char()
+check(#char.fights == 1, "a fight is recorded")
+local f = char.fights[1]
+check(f.casts[1].spell == "Seal of Righteousness" and f.casts[1].t < 0, "the opener cast just before the fight counts, at a negative time")
+check(f.errors["Out of range."] == 3 and f.fails["Judgement"] == 3, "failed presses and the game's reason are counted")
+check(f.idle and f.idle > 4, "the stretch with nothing cast counts as idle (" .. tostring(f.idle) .. ")")
+check(f.meter and f.meter.DamageDone and f.meter.DamageDone.total == 900, "the damage meter is read once it stops hiding the numbers")
+check(f.meter.DamageDone.spells[1].spell == "Holy Strike", "damage by spell, biggest first")
+check(f.meter.AvoidableDamageTaken and f.meter.AvoidableDamageTaken.total == 80, "avoidable damage is read")
+check(f.session == 1, "the fight belongs to this session")
+
+Fight({ errors = 3, idle = 6 })
+Fight({ die = true })
+check(char.fights[3].died and char.fights[3].recap and #char.fights[3].recap == 2, "a death keeps the game's death recap")
+check(char.fights[3].recap[1].spell == "melee hit" and char.fights[3].recap[2].spell == "Fire Bolt", "the recap runs oldest hit first, melee named")
+
+-- The analysis.
+local a = ns.Analyze("checkin")
+local titles = {}
+for _, finding in ipairs(a.findings) do titles[#titles + 1] = finding.level .. ": " .. finding.title end
+local all = table.concat(titles, " | ")
+check(all:find("fix: 6 presses failed: out of range", 1, true), "six out-of-range presses are a fix-first finding: " .. all)
+check(all:find("fix: Died 1 time", 1, true), "a death is a fix-first finding")
+check(all:find("Idle", 1, true), "idle time is a finding")
+check(all:find("damage you could have avoided", 1, true), "avoidable damage is a finding")
+check(all:find("2 spells not on your bars", 1, true), "Consecration and Holy Light are on no bar; the Seal is in a macro, Auto Attack is General: " .. all)
+check(all:find("empty gear slot", 1, true), "empty gear slots are a finding")
+check(all:find("item well below your level", 1, true), "an item 16 levels below is a finding")
+check(all:find("Try TalentMate", 1, true), "TalentMate is suggested when it isn't installed")
+check(a.findings[1].level == "fix", "fix-first findings come first")
+local deathFinding
+for _, finding in ipairs(a.findings) do if finding.title:find("Died") then deathFinding = finding end end
+check(deathFinding.saw:find("Fire Bolt from Riverpaw Mystic", 1, true), "the death finding names the last hit")
+check(a.check and a.check.build.id == "paladin-ret-leveling", "the talents are checked against the Retribution build")
+
+-- The window.
+local function AllTexts()
+    local found = {}
+    for _, r in ipairs(regions) do
+        if r.__text and r.__shown ~= false and r.__parent.__shown ~= false then found[#found + 1] = r.__text end
+    end
+    return table.concat(found, " | ")
+end
+local function Button(pattern)
+    for _, frame in ipairs(Frames()) do
+        if rawget(frame, "label") and frame.label.__text and frame.label.__text:find(pattern) then return frame end
+    end
+end
+SlashCmdList.SECONDOPINION("")
+check(SecondOpinionWindow and SecondOpinionWindow.__shown, "/so opens the window")
+local texts = AllTexts()
+check(texts:find("Fix first", 1, true) and texts:find("Worth doing", 1, true), "the list has Fix first and Worth doing")
+check(texts:find("Your fights (3)", 1, true), "the fights are listed")
+check(texts:find("Your character", 1, true) and texts:find("Talents: Retribution", 1, true), "the character rows include the talent build")
+check(texts:find("What we saw", 1, true) and texts:find("What to do", 1, true), "the details show what was seen and what to do")
+check(texts:find("Since check-in", 1, true) and texts:find("This session", 1, true) and texts:find("Last 20", 1, true), "the three periods are in the title bar")
+
+-- Check in: the period starts over.
+Button("^Check in now$").__scripts.OnClick(Button("^Check in now$"))
+check(ns.FightsSinceAsk() == 0, "checking in starts the count over")
+check(AllTexts():find("Getting started", 1, true) == nil or #ns.Analyze("checkin").fights == 0, "since check-in has no fights")
+Fight({})
+check(ns.FightsSinceAsk() == 1, "a new fight counts since the check-in")
+check(#ns.Analyze("session").fights == 4, "this session still has every fight")
+
+-- Ask my AI.
+Button("^Ask my AI$").__scripts.OnClick(Button("^Ask my AI$"))
+check(SecondOpinionDB.report:find("NOT WoW Classic", 1, true), "the report tells the AI it's Forever, not Classic")
+check(SecondOpinionDB.report:find("## How am I doing? (Since check-in)", 1, true), "the report starts with the findings for the period")
+check(SecondOpinionDB.report:find("## Talent build check", 1, true), "the report has the talent build check")
+check(AllTexts():find("Ctrl+C", 1, true), "Ask my AI says how to copy it")
+check(SecondOpinionDB.reportPeriod == "checkin", "the saved file holds the period asked about")
+
+-- The line in chat after a fight, when ticked.
+SecondOpinionDB.afterFight = true
+local before = #PRINTED
+Fight({})
+local said = table.concat(PRINTED, " ", before + 1)
+check(said:find("a second", 1, true) and said:find("idle", 1, true), "after a fight, one line sums it up: " .. said)
+
+-- The minimap button: right-click asks.
+SecondOpinionWindow:Hide()
+SecondOpinionMinimapButton.__scripts.OnClick(SecondOpinionMinimapButton, "RightButton")
+check(SecondOpinionWindow.__shown, "right-click on the minimap button opens the window at Ask my AI")
