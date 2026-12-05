@@ -1,6 +1,6 @@
 local addonName, ns = ...
 
--- SecondOpinion (test build): records this character and its fights into
+-- SecondOpinion: records this character and its fights into
 -- SecondOpinionDB, and writes a report a player's own AI can coach from.
 -- The game writes the file at /reload and logout.
 --
