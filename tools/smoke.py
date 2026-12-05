@@ -53,6 +53,15 @@ function GetMacroInfo(i) if i == 1 then return "Ret Rotation", 1, "#showtooltip\
 C_Spell = { GetSpellName = function(id) return ({ [1] = "Holy Strike", [2] = "Judgement", [3] = "Seal of the Crusader" })[id] end }
 function UnitGUID() return "Player-1" end
 date = os.date
+function GetNumTalentTabs() return 3 end
+local TABS = { "Holy", "Protection", "Retribution" }
+local TAL = { Holy = { { "Spiritual Focus", 0, 5 } }, Protection = { { "Toughness", 2, 5 } }, Retribution = { { "Benediction", 1, 5 }, { "Improved Judgement", 0, 2 } } }
+function GetTalentTabInfo(tab) return nil, TABS[tab] end
+function GetNumTalents(tab) return #TAL[TABS[tab]] end
+function GetTalentInfo(tab, i) local t = TAL[TABS[tab]][i]; return t[1], nil, nil, nil, t[2], t[3] end
+function UnitCharacterPoints() return 0 end
+C_AddOns = { IsAddOnLoaded = function() return false end, DoesAddOnExist = function() return false end }
+
 Enum = { DamageMeterType = { DamageDone = 0, HealingDone = 2, DamageTaken = 7 }, DamageMeterSessionType = { Overall = 0, Current = 1 } }
 C_DamageMeter = {
   IsDamageMeterAvailable = function() return true, "" end,
@@ -62,11 +71,11 @@ C_DamageMeter = {
 }
 '''
 L.execute(stub)
-for name in ["Talents.lua", "Core.lua", "Snapshot.lua", "Fights.lua", "Report.lua", "Coach.lua", "Window.lua", "MinimapButton.lua"]:
+for name in ["Talents.lua", "Builds.lua", "BuildCheck.lua", "Core.lua", "Snapshot.lua", "Fights.lua", "Report.lua", "Coach.lua", "Window.lua", "MinimapButton.lua"]:
     code = (root / name).read_text(encoding="utf-8")
     L.execute("local f = assert(loadstring(...)); f('SecondOpinion', ns_table)", code) if False else None
 L.execute("ns_table = {}")
-for name in ["Talents.lua", "Core.lua", "Snapshot.lua", "Fights.lua", "Report.lua", "Coach.lua", "Window.lua", "MinimapButton.lua"]:
+for name in ["Talents.lua", "Builds.lua", "BuildCheck.lua", "Core.lua", "Snapshot.lua", "Fights.lua", "Report.lua", "Coach.lua", "Window.lua", "MinimapButton.lua"]:
     code = (root / name).read_text(encoding="utf-8")
     fn = L.eval("function(code, name) local f, err = loadstring(code, name); if not f then error(err) end; f('SecondOpinion', ns_table) end")
     fn(code, name)

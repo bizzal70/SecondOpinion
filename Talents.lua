@@ -22,7 +22,7 @@ end
 
 -- Lower case, without punctuation or spaces: "Improved Heroic Strike" and
 -- "Improved Heroic-Strike" are the same talent.
-function ns.Plain(name)
+function ns.PlainName(name)
     return (tostring(name or ""):lower():gsub("%(%s*rank%s*%d+%s*%)", ""):gsub("[^%w]", ""))
 end
 
@@ -138,7 +138,7 @@ function ns.ReadTalents(configID)
     local talents = FromTraits(configID) or FromTalentInfo() or { trees = {}, list = {} }
     talents.byName, talents.spent = {}, 0
     for _, entry in ipairs(talents.list) do
-        talents.byName[ns.Plain(entry.name)] = entry
+        talents.byName[ns.PlainName(entry.name)] = entry
         talents.spent = talents.spent + (entry.rank or 0)
     end
     if talents.unspent == nil and talents.source then

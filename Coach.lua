@@ -147,7 +147,10 @@ function ns.HowAmIDoing()
             Tip("You died or nearly died. Check the report's damage taken for what hit hardest, and heal or eat earlier.")
         end
     end
-    if (snap.unspent or 0) > 0 then
+    local okCheck, check = pcall(ns.BuildCheck)
+    local buildTips = okCheck and ns.BuildCheckTips(check) or {}
+    for _, tip in ipairs(buildTips) do Tip(tip) end
+    if #buildTips == 0 and (snap.unspent or 0) > 0 then
         Tip(("You have %d talent point%s to spend."):format(snap.unspent, snap.unspent == 1 and "" or "s"))
     end
     local empty = {}

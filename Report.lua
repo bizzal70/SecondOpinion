@@ -15,7 +15,7 @@ local PROMPT = [[
 Please write your assessment in plain words for a player who may be new:
 1. **Top 3 things to change first**, each with why and how.
 2. **Rotation:** the order and timing of their casts, idle time, and failed casts.
-3. **Talents:** the build for their class, level and play style.
+3. **Talents:** the build for their class, level and play style. The "Talent build check" compares them with researched Forever leveling builds (from the TalentMate addon's sources); start from it, and say so if you'd change it.
 4. **Gear:** item levels, stats that suit (or don't suit) them, empty slots, and missing enchants.
 5. **Survival:** their deaths and low-health moments.
 6. **Action bars and macros:** spells they know but don't have on a bar, and macros that would help.
@@ -66,6 +66,9 @@ local function CharacterPart(lines, snap)
     else
         lines[#lines + 1] = "- Could not read the talents."
     end
+    lines[#lines + 1] = ""
+    local okCheck, check = pcall(ns.BuildCheck)
+    for _, line in ipairs(ns.BuildCheckLines(okCheck and check or nil)) do lines[#lines + 1] = line end
     lines[#lines + 1] = ""
     lines[#lines + 1] = "## Gear"
     for _, item in ipairs(snap.gear or {}) do
