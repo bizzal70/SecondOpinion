@@ -1,5 +1,10 @@
 # SecondOpinion
 
+## 0.2.3
+
+- **The number on the minimap button starts again at 0 when you check in** (it only changed at your next login), and goes up after each fight.
+- **The action-bar part of the report no longer breaks on a macro or item the game can't name.**
+
 ## 0.2.2
 
 - **Spells in your macros count as on your bars.** If a macro on a bar or a controller button casts Judgement, the report says Judgement can be pressed (and through which macro), instead of listing it as missing. Spells only in a macro you never put anywhere are named separately.

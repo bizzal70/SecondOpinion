@@ -206,10 +206,17 @@ check(texts:find("Since check-in", 1, true) and texts:find("This session", 1, tr
 
 -- Check in: the period starts over.
 Button("^Check in now$").__scripts.OnClick(Button("^Check in now$"))
+local function ButtonCount()
+    for _, region in ipairs(regions) do
+        if region.__parent == SecondOpinionMinimapButton and region.__text ~= nil then return region.__text end
+    end
+end
 check(ns.FightsSinceAsk() == 0, "checking in starts the count over")
+check(ButtonCount() == "", "and the minimap button's number goes away at once: " .. tostring(ButtonCount()))
 check(AllTexts():find("Getting started", 1, true) == nil or #ns.Analyze("checkin").fights == 0, "since check-in has no fights")
 Fight({})
 check(ns.FightsSinceAsk() == 1, "a new fight counts since the check-in")
+check(tostring(ButtonCount()):find("1", 1, true) ~= nil, "a fight puts the number back up straight away: " .. tostring(ButtonCount()))
 check(#ns.Analyze("session").fights == 4, "this session still has every fight")
 
 -- Ask my AI.

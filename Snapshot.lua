@@ -147,8 +147,8 @@ local function Bars()
         if kind then
             local name
             if kind == "spell" then name = ns.SpellNameOf(id)
-            elseif kind == "macro" then name = "macro: " .. tostring(GetMacroInfo(id))
-            elseif kind == "item" then name = "item: " .. tostring((C_Item and C_Item.GetItemNameByID or GetItemInfo)(id))
+            elseif kind == "macro" then name = "macro: " .. tostring((GetMacroInfo(id)))
+            elseif kind == "item" then name = "item: " .. tostring(((C_Item and C_Item.GetItemNameByID or GetItemInfo)(id)))
             else name = kind end
             bars[#bars + 1] = { slot = slot, name = name }
         end

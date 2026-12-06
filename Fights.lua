@@ -198,6 +198,8 @@ local function Stop()
     local fights = char.fights
     fights[#fights + 1] = saved
     while #fights > ns.MAX_FIGHTS do table.remove(fights, 1) end
+    -- One more since the check-in, on the minimap button.
+    if ns.UpdateMinimapButton then pcall(ns.UpdateMinimapButton) end
     -- The meter settles a moment after the fight.
     if C_Timer then C_Timer.After(0.5, function() pcall(ReadMeter, saved, 0) end) end
 end

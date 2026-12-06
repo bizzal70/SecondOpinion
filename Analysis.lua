@@ -542,6 +542,8 @@ function ns.CheckIn()
     local last = char.fights and char.fights[#char.fights]
     char.lastAsk = last and last.id or char.lastAsk or 0
     char.lastAskTime = date("%H:%M %d %b")
+    -- The number on the minimap button starts again from 0.
+    if ns.UpdateMinimapButton then pcall(ns.UpdateMinimapButton) end
 end
 
 function ns.FightsSinceAsk()
