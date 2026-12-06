@@ -1,5 +1,12 @@
 # SecondOpinion
 
+## 0.4.0
+
+- **Crafted upgrades now include recipes your characters could learn from a trainer.** For each of your characters' professions (Blacksmithing, Leatherworking, Tailoring, Engineering, Enchanting wands), SecondOpinion checks the trainer's gear recipes they don't know yet: the cost, and whether their skill is enough now or how much more they need (up to 40 points ahead). The recipe list is from Wowhead's WoW Forever profession pages.
+- Known recipes and trainer recipes are listed apart, in the window and in the AI report.
+- Gear for an empty slot always counts as an upgrade.
+- Engineering goggles, rocket boots and gadgets only an engineer can use are only suggested to the engineer.
+
 ## 0.3.0
 
 - **Crafted upgrades from your own characters.** SecondOpinion looks through the recipes your characters know (recorded by the AltGlance addon) for gear that beats what you wear, and says who can make it, what it changes over your current piece, and what materials it needs. It also lists upgrades a few levels away.

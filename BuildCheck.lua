@@ -459,25 +459,279 @@ function ns.CanWearFrom(classID, sub, equipLoc, minLevel, class)
     end
 end
 
--- Your characters' known recipes (AltGlance): { { who, me, profession, recipe } }
--- for your realm and faction.
+
+-- Gear recipes profession trainers teach, from Wowhead's WoW Forever
+-- profession pages (read 2026-12-06): { profession, skill to learn, cost in
+-- copper, item made, its name, level to wear, materials }. own: Engineering
+-- gear only an engineer can use (goggles, rocket boots, gadgets).
+ns.TRAINER_RECIPES = {
+    { "Blacksmithing", 15, 50, 2852, "Copper Chain Pants", 4, "Copper Bar x4" },
+    { "Blacksmithing", 15, 50, 2844, "Copper Mace", 4, "Copper Bar x6, Weak Flux x1, Linen Cloth x2" },
+    { "Blacksmithing", 20, 50, 2845, "Copper Axe", 4, "Copper Bar x6, Weak Flux x1, Linen Cloth x2" },
+    { "Blacksmithing", 20, 50, 3469, "Copper Chain Boots", 4, "Copper Bar x8" },
+    { "Blacksmithing", 25, 100, 7955, "Copper Claymore", 6, "Copper Bar x10, Weak Flux x2, Rough Grinding Stone x1, Light Leather x1" },
+    { "Blacksmithing", 25, 100, 7166, "Copper Dagger", 6, "Copper Bar x6, Weak Flux x1, Rough Grinding Stone x1, Light Leather x1" },
+    { "Blacksmithing", 25, 50, 2847, "Copper Shortsword", 4, "Copper Bar x6, Weak Flux x1, Linen Cloth x2" },
+    { "Blacksmithing", 30, 100, 2851, "Copper Chain Belt", 6, "Copper Bar x6" },
+    { "Blacksmithing", 30, 250, 3488, "Copper Battle Axe", 8, "Copper Bar x12, Weak Flux x2, Malachite x2, Rough Grinding Stone x2, Light Leather x2" },
+    { "Blacksmithing", 35, 105, 250620, "Gemmed Copper Boots", 10, "Copper Bar x2, Tigerseye x2, Malachite x2, Light Leather x4" },
+    { "Blacksmithing", 35, 100, 3472, "Runed Copper Gauntlets", 7, "Copper Bar x8, Rough Grinding Stone x2" },
+    { "Blacksmithing", 35, 105, 250621, "Strange Copper Boots", 10, "Copper Bar x2, Strange Dust x4, Light Leather x2" },
+    { "Blacksmithing", 35, 200, 3473, "Runed Copper Pants", 8, "Copper Bar x8, Coarse Thread x3, Rough Grinding Stone x3" },
+    { "Blacksmithing", 35, 105, 250482, "Glowing Copper Boots", 10, "Copper Bar x2, Lesser Magic Essence x4, Light Leather x2" },
+    { "Blacksmithing", 40, 300, 6214, "Heavy Copper Maul", 11, "Copper Bar x12, Weak Flux x2, Light Leather x2" },
+    { "Blacksmithing", 45, 200, 2857, "Runed Copper Belt", 13, "Copper Bar x10" },
+    { "Blacksmithing", 45, 500, 3489, "Thick War Axe", 12, "Copper Bar x10, Weak Flux x2, Silver Bar x2, Rough Grinding Stone x2, Light Leather x2" },
+    { "Blacksmithing", 65, 500, 2854, "Runed Copper Bracers", 14, "Copper Bar x10, Rough Grinding Stone x3" },
+    { "Blacksmithing", 70, 200, 6350, "Rough Bronze Boots", 13, "Bronze Bar x6, Rough Grinding Stone x6" },
+    { "Blacksmithing", 70, 500, 3487, "Heavy Copper Broadsword", 14, "Copper Bar x14, Weak Flux x2, Tigerseye x2, Medium Leather x2" },
+    { "Blacksmithing", 80, 300, 2865, "Rough Bronze Leggings", 16, "Bronze Bar x6" },
+    { "Blacksmithing", 80, 500, 2866, "Rough Bronze Cuirass", 18, "Bronze Bar x7" },
+    { "Blacksmithing", 80, 600, 3848, "Big Bronze Knife", 15, "Bronze Bar x6, Weak Flux x4, Rough Grinding Stone x2, Tigerseye x1, Medium Leather x1" },
+    { "Blacksmithing", 85, 800, 5540, "Pearl-handled Dagger", 18, "Bronze Bar x6, Strong Flux x1, Small Lustrous Pearl x2, Coarse Grinding Stone x2" },
+    { "Blacksmithing", 85, 500, 3480, "Rough Bronze Shoulders", 17, "Bronze Bar x5, Shadowgem x1, Coarse Grinding Stone x1" },
+    { "Blacksmithing", 85, 200, 2848, "Bronze Mace", 17, "Bronze Bar x6, Weak Flux x4, Medium Leather x1" },
+    { "Blacksmithing", 90, 200, 2849, "Bronze Axe", 18, "Bronze Bar x7, Weak Flux x4, Medium Leather x1" },
+    { "Blacksmithing", 95, 500, 2868, "Patterned Bronze Bracers", 20, "Bronze Bar x5, Coarse Grinding Stone x2" },
+    { "Blacksmithing", 95, 200, 2850, "Bronze Shortsword", 19, "Bronze Bar x5, Weak Flux x4, Medium Leather x2" },
+    { "Blacksmithing", 100, 250, 7956, "Bronze Warhammer", 20, "Bronze Bar x8, Strong Flux x1, Medium Leather x1" },
+    { "Blacksmithing", 105, 500, 3482, "Silvered Bronze Boots", 21, "Bronze Bar x6, Silver Bar x1, Coarse Grinding Stone x2" },
+    { "Blacksmithing", 105, 1000, 3491, "Heavy Bronze Mace", 20, "Bronze Bar x8, Strong Flux x1, Moss Agate x1, Shadowgem x1, Coarse Grinding Stone x2, Medium Leather x2" },
+    { "Blacksmithing", 105, 500, 7957, "Bronze Greatsword", 21, "Bronze Bar x12, Strong Flux x2, Medium Leather x2" },
+    { "Blacksmithing", 110, 1000, 3483, "Silvered Bronze Gauntlets", 22, "Bronze Bar x8, Silver Bar x1, Coarse Grinding Stone x2" },
+    { "Blacksmithing", 110, 500, 7958, "Bronze Battle Axe", 22, "Bronze Bar x14, Strong Flux x1, Medium Leather x2" },
+    { "Blacksmithing", 120, 1000, 2870, "Shining Silver Breastplate", 24, "Bronze Bar x20, Moss Agate x2, Lesser Moonstone x2, Iridescent Pearl x2, Silver Bar x4" },
+    { "Blacksmithing", 130, 5000, 3842, "Green Iron Leggings", 26, "Iron Bar x8, Heavy Grinding Stone x1, Green Dye x1" },
+    { "Blacksmithing", 140, 1000, 3835, "Green Iron Bracers", 28, "Iron Bar x6, Green Dye x1" },
+    { "Blacksmithing", 145, 1250, 3836, "Green Iron Helm", 29, "Iron Bar x12, Citrine x1, Green Dye x1" },
+    { "Blacksmithing", 150, 4250, 250560, "Justicar's Belt", 30, "Iron Bar x6, Heavy Grinding Stone x2, Globe of Water x2" },
+    { "Blacksmithing", 150, 4250, 250556, "Officer's Belt", 30, "Iron Bar x6, Heavy Grinding Stone x2, Jade x2" },
+    { "Blacksmithing", 150, 4250, 250558, "Warder's Belt", 30, "Iron Bar x6, Heavy Grinding Stone x2, Black Pearl x2" },
+    { "Blacksmithing", 150, 4250, 250557, "Sentinel's Belt", 30, "Iron Bar x6, Heavy Grinding Stone x2, Purple Lotus x2" },
+    { "Blacksmithing", 150, 4250, 250559, "Prefect's Belt", 30, "Iron Bar x6, Heavy Grinding Stone x2, Golden Pearl x2" },
+    { "Blacksmithing", 155, 7500, 3844, "Green Iron Hauberk", 31, "Iron Bar x20, Heavy Grinding Stone x4, Jade x2, Moss Agate x2, Green Leather Armor x1" },
+    { "Blacksmithing", 155, 7500, 12259, "Glinting Steel Dagger", 31, "Steel Bar x10, Strong Flux x2, Moss Agate x1, Elemental Earth x1, Heavy Leather x1" },
+    { "Blacksmithing", 160, 1000, 6040, "Golden Scale Bracers", 32, "Steel Bar x5, Heavy Grinding Stone x2" },
+    { "Blacksmithing", 175, 2500, 7963, "Steel Breastplate", 35, "Steel Bar x16, Heavy Grinding Stone x3" },
+    { "Blacksmithing", 180, 5000, 7919, "Heavy Mithril Gauntlet", 40, "Mithril Bar x6, Mageweave Cloth x4" },
+    { "Blacksmithing", 180, 5000, 7918, "Heavy Mithril Shoulder", 40, "Mithril Bar x8, Heavy Leather x6" },
+    { "Blacksmithing", 185, 5000, 7920, "Mithril Plate Pants", 40, "Mithril Bar x12" },
+    { "Blacksmithing", 185, 10000, 7941, "Heavy Mithril Axe", 37, "Mithril Bar x12, Citrine x2, Solid Grinding Stone x1, Heavy Leather x4" },
+    { "Blacksmithing", 190, 5000, 7922, "Steel Plate Helm", 40, "Steel Bar x14, Solid Grinding Stone x1" },
+    { "Blacksmithing", 200, 10000, 7938, "Truesilver Gauntlets", 40, "Mithril Bar x10, Truesilver Bar x8, Aquamarine x3, Citrine x3, Guardian Gloves x1, Solid Grinding Stone x2" },
+    { "Blacksmithing", 205, 15000, 7930, "Heavy Mithril Breastplate", 41, "Mithril Bar x16" },
+    { "Blacksmithing", 205, 15000, 7931, "Mithril Coif", 41, "Mithril Bar x10, Mageweave Cloth x6" },
+    { "Blacksmithing", 205, 15000, 7945, "Big Black Mace", 41, "Mithril Bar x16, Black Pearl x1, Shadowgem x4, Solid Grinding Stone x1, Thick Leather x2" },
+    { "Blacksmithing", 210, 20000, 7933, "Heavy Mithril Boots", 42, "Mithril Bar x14, Thick Leather x4" },
+    { "Blacksmithing", 210, 15000, 7954, "The Shatterer", 42, "Mithril Bar x24, Core of Earth x4, Truesilver Bar x6, Citrine x5, Jade x5, Solid Grinding Stone x4, Thick Leather x4" },
+    { "Blacksmithing", 220, 15000, 7961, "Phantom Blade", 44, "Mithril Bar x28, Breath of Wind x6, Truesilver Bar x8, Lesser Invisibility Potion x2, Aquamarine x6, Solid Grinding Stone x4, Thick Leather x2" },
+    { "Blacksmithing", 220, 10000, 7939, "Truesilver Breastplate", 44, "Mithril Bar x12, Truesilver Bar x24, Star Ruby x4, Black Pearl x4, Solid Grinding Stone x2" },
+    { "Blacksmithing", 225, 15000, 7959, "Blight", 45, "Mithril Bar x28, Ichor of Undeath x10, Truesilver Bar x10, Solid Grinding Stone x6, Thick Leather x6" },
+    { "Blacksmithing", 235, 15000, 7960, "Truesilver Champion", 47, "Mithril Bar x30, Truesilver Bar x16, Star Ruby x6, Breath of Wind x4, Solid Grinding Stone x8, Thick Leather x6" },
+    { "Leatherworking", 15, 50, 2303, "Handstitched Leather Pants", 5, "Light Leather x4, Coarse Thread x1" },
+    { "Leatherworking", 25, 78, 4237, "Handstitched Leather Belt", 5, "Light Leather x6, Coarse Thread x1" },
+    { "Leatherworking", 35, 500, 252424, "Black Whelp Slippers", 10, "Light Leather x12, Cured Light Hide x2, Black Whelp Scale x2" },
+    { "Leatherworking", 35, 526, 252425, "Dark Leather Boots", 10, "Light Leather x24, Cured Light Hide x2, Gray Dye x1" },
+    { "Leatherworking", 35, 526, 252426, "Murloc Scale Shoes", 10, "Light Leather x12, Cured Light Hide x2, Slimy Murloc Scale x4" },
+    { "Leatherworking", 35, 500, 252427, "Moonglow Boots", 10, "Light Leather x12, Cured Light Hide x2, Small Lustrous Pearl x1" },
+    { "Leatherworking", 35, 100, 2300, "Embossed Leather Vest", 7, "Light Leather x8, Coarse Thread x4" },
+    { "Leatherworking", 40, 150, 4239, "Embossed Leather Gloves", 8, "Light Leather x3, Coarse Thread x2" },
+    { "Leatherworking", 40, 100, 2310, "Embossed Leather Cloak", 8, "Light Leather x5, Coarse Thread x2" },
+    { "Leatherworking", 45, 150, 7281, "Light Leather Bracers", 9, "Light Leather x6, Coarse Thread x4" },
+    { "Leatherworking", 50, 200, 4242, "Embossed Leather Pants", 10, "Cured Light Hide x1, Light Leather x6, Coarse Thread x2" },
+    { "Leatherworking", 50, 100, 2309, "Embossed Leather Boots", 10, "Light Leather x8, Coarse Thread x5" },
+    { "Leatherworking", 50, 250, 2308, "Fine Leather Cloak", 10, "Light Leather x10, Fine Thread x2" },
+    { "Leatherworking", 55, 300, 4246, "Fine Leather Belt", 11, "Light Leather x6, Coarse Thread x2" },
+    { "Leatherworking", 60, 350, 4243, "Fine Leather Tunic", 12, "Cured Light Hide x3, Light Leather x6, Coarse Thread x4" },
+    { "Leatherworking", 70, 400, 7282, "Light Leather Pants", 14, "Light Leather x10, Cured Light Hide x1, Fine Thread x1" },
+    { "Leatherworking", 75, 350, 2315, "Gray Leather Boots", 15, "Medium Leather x4, Fine Thread x2, Gray Dye x1" },
+    { "Leatherworking", 85, 350, 2316, "Dark Leather Cloak", 17, "Medium Leather x8, Fine Thread x1, Gray Dye x1" },
+    { "Leatherworking", 90, 400, 5961, "Dark Leather Pants", 18, "Medium Leather x12, Gray Dye x1, Fine Thread x1" },
+    { "Leatherworking", 95, 500, 7285, "Nimble Leather Gloves", 19, "Elixir of Minor Agility x1, Medium Leather x6, Fine Thread x1" },
+    { "Leatherworking", 95, 450, 2314, "Toughened Leather Armor", 19, "Medium Leather x10, Cured Light Hide x2, Fine Thread x2" },
+    { "Leatherworking", 100, 400, 4249, "Dark Leather Belt", 20, "Fine Leather Belt x1, Cured Medium Hide x1, Fine Thread x2, Gray Dye x1" },
+    { "Leatherworking", 100, 500, 7348, "Fletcher's Gloves", 20, "Medium Leather x8, Long Tail Feather x4, Fine Thread x2" },
+    { "Leatherworking", 105, 500, 4251, "Hillman's Shoulders", 21, "Cured Medium Hide x1, Medium Leather x4, Fine Thread x1" },
+    { "Leatherworking", 110, 500, 4253, "Toughened Leather Gloves", 22, "Medium Leather x4, Cured Medium Hide x2, Elixir of Lesser Defense x2, Spider's Silk x2, Fine Thread x2" },
+    { "Leatherworking", 120, 500, 4247, "Hillman's Leather Gloves", 24, "Medium Leather x14, Fine Thread x4" },
+    { "Leatherworking", 125, 600, 3719, "Hillman's Cloak", 25, "Heavy Leather x5, Fine Thread x2" },
+    { "Leatherworking", 135, 1000, 4257, "Green Leather Belt", 27, "Cured Heavy Hide x1, Heavy Leather x5, Fine Thread x1, Green Dye x1, Iron Buckle x1" },
+    { "Leatherworking", 135, 1000, 5962, "Guardian Pants", 27, "Heavy Leather x12, Bolt of Silk Cloth x2, Fine Thread x2" },
+    { "Leatherworking", 150, 1200, 5964, "Barbaric Shoulders", 30, "Heavy Leather x8, Cured Heavy Hide x1, Fine Thread x2" },
+    { "Leatherworking", 150, 1500, 7374, "Dusky Leather Armor", 30, "Heavy Leather x10, Shadow Oil x1, Fine Thread x2" },
+    { "Leatherworking", 150, 2000, 252521, "Stalker's Leather Belt", 30, "Heavy Leather x8, Cured Medium Hide x2, Elemental Air x1" },
+    { "Leatherworking", 150, 2000, 252459, "Prowler's Leather Belt", 30, "Heavy Leather x8, Cured Medium Hide x2, Jade x1" },
+    { "Leatherworking", 150, 2000, 252520, "Skulker's Leather Belt", 30, "Heavy Leather x8, Cured Medium Hide x2, Spider's Silk x1" },
+    { "Leatherworking", 150, 2000, 252523, "Mender's Leather Belt", 30, "Heavy Leather x8, Cured Medium Hide x2, Iridescent Pearl x1" },
+    { "Leatherworking", 150, 2000, 252460, "Warden's Leather Belt", 30, "Heavy Leather x8, Cured Medium Hide x2, Elemental Earth x1" },
+    { "Leatherworking", 150, 2000, 252461, "Skirmisher's Leather Belt", 30, "Heavy Leather x8, Cured Medium Hide x2, Citrine x1" },
+    { "Leatherworking", 150, 2000, 252522, "Skycaller's Leather Belt", 30, "Heavy Leather x8, Cured Medium Hide x2, Elemental Water x1" },
+    { "Leatherworking", 155, 2000, 7377, "Frost Leather Cloak", 31, "Heavy Leather x6, Elemental Earth x2, Elemental Water x2, Fine Thread x2" },
+    { "Leatherworking", 155, 1200, 4259, "Green Leather Bracers", 31, "Cured Heavy Hide x2, Heavy Leather x6, Green Dye x1, Fine Thread x1" },
+    { "Leatherworking", 160, 2000, 7378, "Dusky Bracers", 32, "Heavy Leather x16, Black Dye x1, Silken Thread x2" },
+    { "Leatherworking", 165, 2400, 5966, "Guardian Gloves", 33, "Heavy Leather x4, Cured Heavy Hide x1, Silken Thread x1" },
+    { "Leatherworking", 165, 2000, 5739, "Barbaric Harness", 33, "Heavy Leather x14, Fine Thread x2, Iron Buckle x1" },
+    { "Leatherworking", 170, 2500, 7387, "Dusky Belt", 34, "Heavy Leather x10, Bolt of Silk Cloth x2, Black Dye x2, Iron Buckle x1" },
+    { "Leatherworking", 180, 3000, 8176, "Nightscape Headband", 36, "Thick Leather x5, Silken Thread x2" },
+    { "Leatherworking", 180, 3000, 8175, "Nightscape Tunic", 36, "Thick Leather x7, Silken Thread x2" },
+    { "Leatherworking", 185, 3000, 8189, "Turtle Scale Breastplate", 37, "Thick Leather x6, Turtle Scale x12, Heavy Silken Thread x1" },
+    { "Leatherworking", 185, 3500, 8198, "Turtle Scale Bracers", 37, "Thick Leather x8, Turtle Scale x12, Heavy Silken Thread x1" },
+    { "Leatherworking", 200, 10000, 8345, "Wolfshead Helm", 40, "Thick Leather x18, Thick Wolfhide x2, Wicked Claw x8, Heavy Silken Thread x4, Cured Thick Hide x2" },
+    { "Leatherworking", 205, 4000, 8193, "Nightscape Pants", 41, "Thick Leather x14, Silken Thread x4" },
+    { "Leatherworking", 205, 4000, 8191, "Turtle Scale Helm", 41, "Thick Leather x14, Turtle Scale x24, Heavy Silken Thread x1" },
+    { "Leatherworking", 205, 10000, 8346, "Gauntlets of the Sea", 41, "Thick Leather x20, Globe of Water x8, Core of Earth x2, Cured Thick Hide x1, Heavy Silken Thread x4" },
+    { "Leatherworking", 210, 4500, 8197, "Nightscape Boots", 42, "Thick Leather x16, Heavy Silken Thread x2" },
+    { "Leatherworking", 210, 4500, 8185, "Turtle Scale Leggings", 42, "Thick Leather x14, Turtle Scale x28, Heavy Silken Thread x1" },
+    { "Leatherworking", 225, 10000, 8347, "Dragonscale Gauntlets", 40, "Thick Leather x24, Worn Dragonscale x12, Heavy Silken Thread x4, Cured Thick Hide x2" },
+    { "Leatherworking", 225, 10000, 8348, "Helm of Fire", 45, "Thick Leather x40, Heart of Fire x8, Core of Earth x4, Cured Thick Hide x2, Heavy Silken Thread x4" },
+    { "Leatherworking", 225, 10000, 8349, "Feathered Breastplate", 45, "Thick Leather x40, Jet Black Feather x40, Black Pearl x2, Cured Thick Hide x4, Heavy Silken Thread x4" },
+    { "Leatherworking", 230, 10000, 8367, "Dragonscale Breastplate", 46, "Thick Leather x40, Worn Dragonscale x30, Heavy Silken Thread x4, Cured Thick Hide x4" },
+    { "Leatherworking", 255, 30000, 20296, "Green Dragonscale Gauntlets", 51, "Rugged Leather x20, Green Dragonscale x30, Cured Rugged Hide x1, Rune Thread x2" },
+    { "Leatherworking", 290, 50000, 20295, "Blue Dragonscale Leggings", 55, "Rugged Leather x28, Blue Dragonscale x36, Cured Rugged Hide x2, Rune Thread x2" },
+    { "Tailoring", 10, 50, 2568, "Brown Linen Vest", 3, "Bolt of Linen Cloth x1, Coarse Thread x1" },
+    { "Tailoring", 15, 50, 7026, "Linen Belt", 4, "Bolt of Linen Cloth x1, Coarse Thread x1" },
+    { "Tailoring", 20, 50, 10046, "Simple Linen Boots", 4, "Bolt of Linen Cloth x2, Light Leather x1, Coarse Thread x1" },
+    { "Tailoring", 25, 100, 4307, "Heavy Linen Gloves", 5, "Bolt of Linen Cloth x2, Coarse Thread x1" },
+    { "Tailoring", 25, 50, 4343, "Brown Linen Pants", 5, "Bolt of Linen Cloth x2, Coarse Thread x1" },
+    { "Tailoring", 25, 50, 6238, "Brown Linen Robe", 5, "Bolt of Linen Cloth x3, Coarse Thread x1" },
+    { "Tailoring", 25, 50, 6786, "Simple Dress", 0, "Bolt of Linen Cloth x2, Coarse Thread x1, Blue Dye x1, Bleach x1" },
+    { "Tailoring", 25, 50, 6241, "White Linen Robe", 5, "Bolt of Linen Cloth x3, Coarse Thread x1, Bleach x1" },
+    { "Tailoring", 35, 200, 2580, "Reinforced Linen Cape", 7, "Bolt of Linen Cloth x2, Coarse Thread x3" },
+    { "Tailoring", 35, 526, 253885, "Novice Arcanist's Sash", 10, "Bolt of Linen Cloth x8, Fine Thread x2, Minor Mana Potion x2" },
+    { "Tailoring", 35, 526, 253887, "Novice Ardent's Sash", 10, "Bolt of Linen Cloth x12, Fine Thread x2, Minor Healing Potion x2" },
+    { "Tailoring", 35, 200, 4308, "Green Linen Bracers", 7, "Bolt of Linen Cloth x3, Coarse Thread x2, Green Dye x1" },
+    { "Tailoring", 40, 300, 2578, "Barbaric Linen Vest", 9, "Bolt of Linen Cloth x4, Light Leather x1, Fine Thread x1" },
+    { "Tailoring", 40, 200, 2569, "Linen Boots", 8, "Bolt of Linen Cloth x3, Coarse Thread x1, Light Leather x1" },
+    { "Tailoring", 45, 300, 4309, "Handstitched Linen Britches", 9, "Bolt of Linen Cloth x4, Fine Thread x2" },
+    { "Tailoring", 50, 300, 10047, "Simple Kilt", 10, "Bolt of Linen Cloth x4, Fine Thread x1" },
+    { "Tailoring", 55, 250, 2584, "Woolen Cape", 11, "Bolt of Woolen Cloth x1, Fine Thread x1" },
+    { "Tailoring", 55, 300, 4312, "Soft-soled Linen Boots", 11, "Bolt of Linen Cloth x5, Light Leather x2, Fine Thread x1" },
+    { "Tailoring", 60, 300, 2582, "Green Woolen Vest", 12, "Bolt of Woolen Cloth x2, Fine Thread x2, Green Dye x1" },
+    { "Tailoring", 60, 400, 4310, "Heavy Woolen Gloves", 12, "Bolt of Woolen Cloth x3, Fine Thread x1" },
+    { "Tailoring", 70, 400, 5542, "Pearl-clasped Cloak", 14, "Bolt of Woolen Cloth x3, Fine Thread x2, Small Lustrous Pearl x1" },
+    { "Tailoring", 70, 300, 2583, "Woolen Boots", 14, "Bolt of Woolen Cloth x4, Fine Thread x2, Light Leather x2" },
+    { "Tailoring", 85, 500, 4314, "Double-Stitched Woolen Shoulders", 17, "Bolt of Woolen Cloth x3, Fine Thread x2" },
+    { "Tailoring", 85, 250, 6787, "White Woolen Dress", 17, "Bolt of Woolen Cloth x3, Bleach x4, Fine Thread x1" },
+    { "Tailoring", 85, 500, 4316, "Heavy Woolen Pants", 17, "Bolt of Woolen Cloth x5, Fine Thread x4" },
+    { "Tailoring", 100, 750, 4320, "Spidersilk Boots", 20, "Bolt of Silk Cloth x2, Medium Leather x4, Spider's Silk x4, Iridescent Pearl x1" },
+    { "Tailoring", 105, 750, 4318, "Gloves of Meditation", 21, "Bolt of Woolen Cloth x4, Fine Thread x3, Elixir of Wisdom x1" },
+    { "Tailoring", 110, 1000, 5766, "Lesser Wizard's Robe", 22, "Bolt of Silk Cloth x2, Fine Thread x2, Spider's Silk x2" },
+    { "Tailoring", 115, 600, 7046, "Azure Silk Pants", 23, "Bolt of Silk Cloth x4, Blue Dye x2, Fine Thread x3" },
+    { "Tailoring", 120, 600, 7048, "Azure Silk Hood", 24, "Bolt of Silk Cloth x2, Blue Dye x2, Fine Thread x1" },
+    { "Tailoring", 125, 750, 7050, "Silk Headband", 27, "Bolt of Silk Cloth x3, Fine Thread x2" },
+    { "Tailoring", 125, 750, 4324, "Azure Silk Vest", 25, "Bolt of Silk Cloth x5, Blue Dye x4" },
+    { "Tailoring", 135, 900, 7051, "Earthen Vest", 29, "Bolt of Silk Cloth x3, Elemental Earth x1, Fine Thread x2" },
+    { "Tailoring", 140, 1000, 7052, "Azure Silk Belt", 30, "Bolt of Silk Cloth x4, Elemental Water x1, Blue Dye x2, Fine Thread x2, Iron Buckle x1" },
+    { "Tailoring", 140, 1000, 7055, "Crimson Silk Belt", 30, "Bolt of Silk Cloth x4, Iron Buckle x1, Red Dye x2, Silken Thread x1" },
+    { "Tailoring", 145, 1000, 7057, "Green Silken Shoulders", 31, "Bolt of Silk Cloth x5, Silken Thread x2" },
+    { "Tailoring", 150, 2500, 7058, "Crimson Silk Vest", 32, "Bolt of Silk Cloth x4, Red Dye x2, Fine Thread x2" },
+    { "Tailoring", 150, 1450, 254007, "Black Slippers", 30, "Bolt of Mageweave x8, Heavy Silken Thread x4, Magenta Dye x2, Cerulean Dye x2, Black Pearl x2" },
+    { "Tailoring", 150, 1000, 4326, "Long Silken Cloak", 32, "Bolt of Silk Cloth x4, Mana Potion x1, Silken Thread x1" },
+    { "Tailoring", 150, 1450, 254001, "Gilded Slippers", 30, "Bolt of Mageweave x8, Heavy Silken Thread x4, Magenta Dye x2, Cerulean Dye x2, Gold Bar x2" },
+    { "Tailoring", 150, 1450, 254003, "Frothing Slippers", 30, "Bolt of Mageweave x8, Heavy Silken Thread x4, Magenta Dye x2, Cerulean Dye x2, Globe of Water x2" },
+    { "Tailoring", 150, 1450, 254009, "Golden Slippers", 30, "Bolt of Mageweave x8, Heavy Silken Thread x4, Magenta Dye x2, Cerulean Dye x2, Golden Pearl x2" },
+    { "Tailoring", 150, 1450, 254005, "Fiery Slippers", 30, "Bolt of Mageweave x8, Heavy Silken Thread x4, Magenta Dye x2, Cerulean Dye x2, Heart of Fire x2" },
+    { "Tailoring", 150, 1450, 254011, "Radiant Slippers", 30, "Bolt of Mageweave x8, Heavy Silken Thread x4, Magenta Dye x2, Cerulean Dye x2, Large Radiant Shard x2" },
+    { "Tailoring", 155, 1000, 7054, "Robe of Power", 33, "Bolt of Mageweave x2, Elemental Earth x2, Elemental Water x2, Elemental Fire x2, Elemental Air x2, Silken Thread x2" },
+    { "Tailoring", 160, 3000, 7062, "Crimson Silk Pantaloons", 34, "Bolt of Silk Cloth x4, Red Dye x2, Silken Thread x2" },
+    { "Tailoring", 170, 4000, 9998, "Black Mageweave Vest", 36, "Bolt of Mageweave x2, Silken Thread x3" },
+    { "Tailoring", 170, 4000, 9999, "Black Mageweave Leggings", 36, "Bolt of Mageweave x2, Silken Thread x3" },
+    { "Tailoring", 175, 4000, 10001, "Black Mageweave Robe", 37, "Bolt of Mageweave x3, Heavy Silken Thread x1" },
+    { "Tailoring", 175, 5000, 7064, "Crimson Silk Gloves", 37, "Bolt of Silk Cloth x6, Elemental Fire x2, Fire Oil x2, Thick Leather x2, Red Dye x4, Silken Thread x2" },
+    { "Tailoring", 180, 5000, 10003, "Black Mageweave Gloves", 38, "Bolt of Mageweave x2, Heavy Silken Thread x2" },
+    { "Tailoring", 190, 5000, 10021, "Dreamweave Vest", 40, "Bolt of Mageweave x6, Wildvine x6, Heart of the Wild x2, Heavy Silken Thread x2" },
+    { "Tailoring", 190, 5000, 10019, "Dreamweave Gloves", 40, "Bolt of Mageweave x4, Wildvine x4, Heart of the Wild x2, Heavy Silken Thread x2" },
+    { "Tailoring", 190, 5000, 10042, "Cindercloth Robe", 40, "Bolt of Mageweave x5, Heart of Fire x2, Heavy Silken Thread x2" },
+    { "Tailoring", 200, 6000, 10027, "Black Mageweave Shoulders", 41, "Bolt of Mageweave x3, Heavy Silken Thread x2" },
+    { "Tailoring", 200, 6000, 10024, "Black Mageweave Headband", 41, "Bolt of Mageweave x3, Heavy Silken Thread x2" },
+    { "Tailoring", 200, 5500, 10004, "Shadoweave Robe", 38, "Bolt of Mageweave x3, Shadow Silk x2, Heavy Silken Thread x1" },
+    { "Tailoring", 200, 6000, 10026, "Black Mageweave Boots", 41, "Bolt of Mageweave x3, Heavy Silken Thread x2, Thick Leather x2" },
+    { "Tailoring", 200, 5000, 10002, "Shadoweave Pants", 37, "Bolt of Mageweave x3, Shadow Silk x2, Heavy Silken Thread x1" },
+    { "Tailoring", 200, 6000, 10023, "Shadoweave Gloves", 40, "Bolt of Mageweave x5, Shadow Silk x5, Heavy Silken Thread x2" },
+    { "Tailoring", 200, 6500, 10028, "Shadoweave Shoulders", 42, "Bolt of Mageweave x5, Shadow Silk x4, Heavy Silken Thread x2" },
+    { "Tailoring", 200, 5000, 10053, "Simple Black Dress", 0, "Bolt of Mageweave x3, Black Dye x1, Heavy Silken Thread x1, Bleach x1" },
+    { "Tailoring", 200, 7000, 10031, "Shadoweave Boots", 43, "Bolt of Mageweave x6, Shadow Silk x6, Heavy Silken Thread x3, Thick Leather x2" },
+    { "Tailoring", 200, 7500, 10044, "Cindercloth Boots", 44, "Bolt of Mageweave x5, Heart of Fire x1, Heavy Silken Thread x3, Thick Leather x2" },
+    { "Tailoring", 205, 7500, 10041, "Dreamweave Circlet", 45, "Bolt of Mageweave x8, Wildvine x4, Heart of the Wild x2, Heavy Silken Thread x3, Truesilver Bar x1, Jade x1" },
+    { "Tailoring", 210, 10000, 13856, "Runecloth Belt", 46, "Bolt of Runecloth x3, Rune Thread x1" },
+    { "Engineering", 50, 150, 6219, "Arclight Spanner", 0, "Copper Bar x6" , own = true },
+    { "Engineering", 50, 150, 4362, "Rough Boomstick", 5, "Copper Tube x1, Handful of Copper Bolts x1, Wooden Stock x1" },
+    { "Engineering", 100, 400, 4368, "Flying Tiger Goggles", 0, "Light Leather x6, Tigerseye x2" , own = true },
+    { "Engineering", 105, 420, 4369, "Deadly Blunderbuss", 16, "Copper Tube x2, Handful of Copper Bolts x4, Wooden Stock x1, Medium Leather x2" },
+    { "Engineering", 130, 550, 4379, "Silver-plated Shotgun", 21, "Bronze Tube x2, Whirring Bronze Gizmo x2, Heavy Stock x1, Silver Bar x3" },
+    { "Engineering", 150, 750, 4385, "Green Tinted Goggles", 0, "Medium Leather x4, Moss Agate x2, Flying Tiger Goggles x1" , own = true },
+    { "Engineering", 205, 1500, 10577, "Goblin Mortar", 0, "Mithril Tube x2, Mithril Bar x4, Solid Blasting Powder x5, Gold Power Core x1, Elemental Fire x1" , own = true },
+    { "Engineering", 205, 1600, 10500, "Fire Goggles", 0, "Green Tinted Goggles x1, Citrine x2, Elemental Fire x2, Heavy Leather x4" , own = true },
+    { "Engineering", 205, 1500, 10542, "Goblin Mining Helmet", 0, "Mithril Bar x8, Citrine x1, Elemental Earth x4" , own = true },
+    { "Engineering", 205, 1500, 10716, "Gnomish Shrink Ray", 0, "Mithril Tube x1, Unstable Trigger x1, Mithril Bar x4, Flask of Mojo x4, Jade x2" , own = true },
+    { "Engineering", 205, 1500, 10543, "Goblin Construction Helmet", 0, "Mithril Bar x8, Citrine x1, Elemental Fire x4" , own = true },
+    { "Engineering", 205, 1600, 10508, "Mithril Blunderbuss", 36, "Mithril Tube x1, Unstable Trigger x1, Heavy Stock x1, Mithril Bar x4, Elemental Fire x2" },
+    { "Engineering", 210, 1500, 10545, "Gnomish Goggles", 0, "Fire Goggles x1, Mithril Tube x1, Gold Power Core x2, Flask of Mojo x2, Heavy Leather x2" , own = true },
+    { "Engineering", 210, 1800, 10720, "Gnomish Net-o-Matic Projector", 0, "Mithril Tube x1, Shadow Silk x2, Thick Spider's Silk x4, Solid Blasting Powder x2, Mithril Bar x4" , own = true },
+    { "Engineering", 215, 2000, 10721, "Gnomish Harm Prevention Belt", 0, "Dusky Belt x1, Mithril Bar x4, Truesilver Bar x2, Unstable Trigger x1, Aquamarine x2" , own = true },
+    { "Engineering", 225, 2200, 7189, "Goblin Rocket Boots", 0, "Black Mageweave Boots x1, Mithril Tube x2, Heavy Leather x4, Goblin Rocket Fuel x2, Unstable Trigger x1" , own = true },
+    { "Engineering", 225, 2200, 10724, "Gnomish Rocket Boots", 0, "Black Mageweave Boots x1, Mithril Tube x2, Heavy Leather x4, Solid Blasting Powder x8, Gyrochronatom x4" , own = true },
+    { "Engineering", 230, 2400, 10725, "Gnomish Battle Chicken", 0, "Mithril Casing x1, Truesilver Bar x6, Mithril Bar x6, Inlaid Mithril Cylinder x2, Gold Power Core x1, Jade x2" , own = true },
+    { "Engineering", 230, 2200, 10503, "Rose Colored Goggles", 0, "Thick Leather x6, Star Ruby x2" , own = true },
+    { "Engineering", 230, 2400, 10587, "Goblin Bomb Dispenser", 0, "Mithril Casing x2, Solid Blasting Powder x4, Truesilver Bar x6, Unstable Trigger x1, Accurate Scope x2" , own = true },
+    { "Engineering", 235, 2600, 10726, "Gnomish Mind Control Cap", 0, "Mithril Bar x10, Truesilver Bar x4, Gold Power Core x1, Star Ruby x2, Mageweave Cloth x4" , own = true },
+    { "Engineering", 240, 2800, 10645, "Gnomish Death Ray", 0, "Mithril Tube x2, Unstable Trigger x1, Essence of Undeath x1, Ichor of Undeath x4, Inlaid Mithril Cylinder x1" , own = true },
+    { "Engineering", 240, 2800, 10727, "Goblin Dragon Gun", 0, "Mithril Tube x2, Goblin Rocket Fuel x4, Mithril Bar x6, Truesilver Bar x6, Unstable Trigger x1" , own = true },
+    { "Engineering", 245, 2800, 10504, "Green Lens", 0, "Thick Leather x8, Jade x3, Aquamarine x3, Heart of the Wild x2, Wildvine x2" , own = true },
+    { "Engineering", 245, 3000, 10588, "Goblin Rocket Helmet", 0, "Goblin Construction Helmet x1, Goblin Rocket Fuel x4, Mithril Bar x4, Unstable Trigger x1" , own = true },
+    { "Enchanting", 10, 50, 11287, "Lesser Magic Wand", 5, "Simple Wood x1, Lesser Magic Essence x1" },
+    { "Enchanting", 70, 200, 11288, "Greater Magic Wand", 13, "Simple Wood x1, Lesser Magic Essence x2" },
+    { "Enchanting", 155, 2600, 11289, "Lesser Mystic Wand", 26, "Star Wood x1, Lesser Mystic Essence x1" },
+    { "Enchanting", 175, 3000, 217287, "Greater Mystic Wand", 30, "Star Wood x1, Lesser Mystic Essence x1, Vision Dust x1" },
+}
+
+-- How far ahead of a crafter's skill a trainer recipe is still worth naming.
+local SKILL_REACH = 40
+
+-- What your characters could make (AltGlance): their known recipes, and the
+-- trainer recipes they don't know yet, up to a little past their skill.
+-- { { who, me, profession, recipe, learn = { cost, at, skill } } }, for your
+-- realm and faction.
 local function Recipes()
     local db = type(AltGlanceDB) == "table" and AltGlanceDB
-    if not (db and type(db.recipes) == "table") then return nil end
+    if not (db and (type(db.recipes) == "table" or type(db.chars) == "table")) then return nil end
     local guid = UnitGUID and UnitGUID("player")
     local server = type(guid) == "string" and guid:match("^Player%-(%d+)%-") or nil
     local faction = UnitFactionGroup and UnitFactionGroup("player")
-    local out = {}
-    for key, books in pairs(db.recipes) do
+    local out, known = {}, {}
+    for key, books in pairs(type(db.recipes) == "table" and db.recipes or {}) do
         local char = type(db.chars) == "table" and db.chars[key]
         local sameServer = not server or (type(key) == "string" and key:match("^Player%-(%d+)%-") == server)
         local sameSide = not (char and char.faction and faction) or char.faction == faction
         if sameServer and sameSide and type(books) == "table" then
             local who = key == guid and "you" or (type(char) == "table" and char.name) or "one of your characters"
+            known[key] = known[key] or {}
             for profession, book in pairs(books) do
                 for _, recipe in ipairs(type(book) == "table" and type(book.list) == "table" and book.list or {}) do
                     if type(recipe) == "table" and tonumber(recipe.out) then
+                        known[key][tonumber(recipe.out)] = true
                         out[#out + 1] = { who = who, me = key == guid, profession = profession, recipe = recipe }
+                    end
+                end
+            end
+        end
+    end
+    -- Trainer recipes, by each character's profession skill.
+    for key, char in pairs(type(db.chars) == "table" and db.chars or {}) do
+        local sameServer = not server or (type(key) == "string" and key:match("^Player%-(%d+)%-") == server)
+        local sameSide = not (type(char) == "table" and char.faction and faction) or char.faction == faction
+        if sameServer and sameSide and type(char) == "table" and type(char.professions) == "table" then
+            local who = key == guid and "you" or char.name or "one of your characters"
+            for _, profession in ipairs(char.professions) do
+                local skill = type(profession) == "table" and tonumber(profession.level)
+                if skill then
+                    for _, row in ipairs(ns.TRAINER_RECIPES) do
+                        if row[1] == profession.name and row[2] <= skill + SKILL_REACH
+                                and not (known[key] and known[key][row[4]]) and (key == guid or not row.own) then
+                            out[#out + 1] = { who = who, me = key == guid, profession = row[1],
+                                recipe = { out = row[4], reagentsText = row[7] },
+                                learn = { cost = row[3], at = row[2], skill = skill } }
+                        end
                     end
                 end
             end
@@ -503,6 +757,7 @@ function ns.CraftedUpgrades(level, class, specKey)
         local id = tonumber(entry.recipe.out)
         if not seen[id .. entry.who] then
             seen[id .. entry.who] = true
+            local learn = entry.learn
             local ok, name, link, _, _, minLevel, _, _, _, equipLoc, _, _, classID, sub = pcall(getInfo, id)
             if not (ok and name) then
                 result.waiting = result.waiting + 1
@@ -537,14 +792,17 @@ function ns.CraftedUpgrades(level, class, specKey)
                     if new then
                         local score = ns.GearScore(new, weights)
                         local gain = score - (wornScore or 0)
-                        if gain > 0.5 and score > (wornScore or 0) * 1.05 and wornName ~= name then
+                        -- Anything with stats beats an empty slot.
+                        local better = wornName == nil and score > 0 or (gain > 0.5 and score > (wornScore or 0) * 1.05)
+                        if better and wornName ~= name then
                             local reagents = {}
                             for _, r in ipairs(type(entry.recipe.reagents) == "table" and entry.recipe.reagents or {}) do
                                 reagents[#reagents + 1] = tostring(r.n or 1) .. " " .. tostring(r.name or ("item " .. tostring(r.id)))
                             end
                             result.list[#result.list + 1] = { name = name, slot = slotWord, who = entry.who, me = entry.me,
                                 profession = entry.profession, need = from, soon = from > level or nil, gain = gain,
-                                instead = wornName, change = ChangeText(new, worn, weights), reagents = table.concat(reagents, ", ") }
+                                instead = wornName, change = ChangeText(new, worn, weights), learn = learn,
+                                reagents = entry.recipe.reagentsText or table.concat(reagents, ", ") }
                         end
                     else
                         result.waiting = result.waiting + 1
@@ -560,7 +818,7 @@ function ns.CraftedUpgrades(level, class, specKey)
     end)
     local bySlot, kept = {}, {}
     for _, item in ipairs(result.list) do
-        local key = item.slot .. (item.soon and "soon" or "")
+        local key = item.slot .. (item.soon and "soon" or "") .. (item.learn and "learn" or "")
         if not bySlot[key] then bySlot[key] = true; kept[#kept + 1] = item end
     end
     result.list = kept
@@ -568,11 +826,28 @@ function ns.CraftedUpgrades(level, class, specKey)
 end
 
 -- One line about an upgrade, for the window and the report.
+local function Money(copper)
+    copper = tonumber(copper) or 0
+    local gold, silver, rest = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+    local parts = {}
+    if gold > 0 then parts[#parts + 1] = gold .. "g" end
+    if silver > 0 then parts[#parts + 1] = silver .. "s" end
+    if rest > 0 or #parts == 0 then parts[#parts + 1] = rest .. "c" end
+    return table.concat(parts, " ")
+end
+
 function ns.CraftedLine(item)
     local who = item.me and "You" or item.who
-    return ("%s (%s) can make %s for your %s%s: %s%s."):format(who, item.profession, item.name, item.slot,
-        item.soon and (" at level " .. item.need) or "", item.change ~= "" and item.change or "better stats",
-        item.instead and (" over " .. item.instead) or " (the slot is empty)")
+    local gain = (item.change ~= "" and item.change or "better stats") .. (item.instead and (" over " .. item.instead) or " (the slot is empty)")
+    local when = item.soon and (" at level " .. item.need) or ""
+    if item.learn then
+        local l = item.learn
+        local skill = l.at <= l.skill and ("%s %d is enough"):format(item.profession, l.skill)
+            or ("once %s reaches %d (now %d)"):format(item.profession, l.at, l.skill)
+        return ("%s could learn %s from a %s trainer (%s; %s), for your %s%s: %s."):format(who, item.name, item.profession,
+            Money(l.cost), skill, item.slot, when, gain)
+    end
+    return ("%s (%s) can make %s for your %s%s: %s."):format(who, item.profession, item.name, item.slot, when, gain)
 end
 
 -- The report's part, Markdown lines; and the window's finding (Add).
@@ -599,29 +874,45 @@ function ns.CraftedPart(snap, check, Add)
         lines[#lines + 1] = "- Needs the AltGlance addon: it records the recipes each of your characters knows."
         return lines
     end
-    if #found.list == 0 then
-        lines[#lines + 1] = ("- None of the %d recipes your characters know (that AltGlance has seen) makes an upgrade for you."):format(found.recipes)
+    local known, learn = {}, {}
+    for _, item in ipairs(found.list) do
+        if item.learn then learn[#learn + 1] = item else known[#known + 1] = item end
     end
-    for i, item in ipairs(found.list) do
-        if i > 8 then lines[#lines + 1] = ("- ... and %d more"):format(#found.list - 8); break end
-        lines[#lines + 1] = "- " .. ns.CraftedLine(item) .. (item.reagents ~= "" and (" Needs: " .. item.reagents .. ".") or "")
+    local function List(items, most)
+        for i, item in ipairs(items) do
+            if i > most then lines[#lines + 1] = ("- ... and %d more"):format(#items - most); break end
+            lines[#lines + 1] = "- " .. ns.CraftedLine(item) .. (item.reagents ~= "" and (" Needs: " .. item.reagents .. ".") or "")
+        end
     end
-    if found.waiting > 0 then lines[#lines + 1] = ("- %d crafted items weren't loaded by the game yet; open the window again in a moment to include them."):format(found.waiting) end
-    lines[#lines + 1] = "- Only recipes your characters already know and that AltGlance has recorded (each profession window opened once). Recipes still to learn from a trainer aren't included."
-    if Add and #found.list > 0 then
-        local now, shown = {}, {}
-        for _, item in ipairs(found.list) do if not item.soon then now[#now + 1] = item end end
-        for i = 1, math.min(3, #now) do shown[#shown + 1] = ns.CraftedLine(now[i]) end
-        local soon = #found.list - #now
-        if #now > 0 then
-            Add("worth", "Gear", ("%d crafted upgrade%s your characters can make"):format(#now, #now == 1 and "" or "s"),
-                table.concat(shown, " ") .. (#now > 3 and (" And " .. (#now - 3) .. " more.") or "") ..
-                    (soon > 0 and (" " .. soon .. " more from level " .. found.list[#now + 1].need .. ".") or ""),
-                ("Ask the crafter (mail them the materials). Judged for %s by Wowhead's Forever stat priority: %s."):format(
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "### Recipes your characters already know"
+    if #known == 0 then
+        lines[#lines + 1] = "- None of them makes an upgrade for you (only recipes AltGlance has seen: each profession window opened once)."
+    end
+    List(known, 8)
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "### Recipes they could learn from a trainer"
+    lines[#lines + 1] = ("- From Wowhead's WoW Forever profession pages (trainer recipes, read 2026-12-06), up to %d skill points past each crafter's current skill."):format(SKILL_REACH)
+    if #learn == 0 then lines[#lines + 1] = "- None that would be an upgrade." end
+    List(learn, 8)
+    if found.waiting > 0 then lines[#lines + 1] = ("- %d more items are still loading from the game; open the window again in a moment to include them."):format(found.waiting) end
+    if Add then
+        local function Finding(items, title, todo)
+            local now = {}
+            for _, item in ipairs(items) do if not item.soon then now[#now + 1] = item end end
+            if #now == 0 then return end
+            local shown = {}
+            for i = 1, math.min(3, #now) do shown[#shown + 1] = ns.CraftedLine(now[i]) end
+            Add("worth", "Gear", title:format(#now, #now == 1 and "" or "s"),
+                table.concat(shown, " ") .. (#now > 3 and (" And " .. (#now - 3) .. " more.") or ""),
+                todo .. (" Judged for %s by Wowhead's Forever stat priority: %s."):format(
                     spec, table.concat(ns.STAT_PRIORITY[key], ", ", 1, math.min(4, #ns.STAT_PRIORITY[key]))))
-        elseif soon > 0 then
-            Add("worth", "Gear", "Crafted upgrades coming up",
-                ns.CraftedLine(found.list[1]), "Your characters' professions can make these once you reach the level.")
+        end
+        Finding(known, "%d crafted upgrade%s your characters can make", "Ask the crafter (mail them the materials).")
+        Finding(learn, "%d upgrade%s your characters could learn to craft", "Visit that profession's trainer on the crafter; some need more skill first.")
+        if #known == 0 and #learn == 0 and #found.list > 0 then
+            Add("worth", "Gear", "Crafted upgrades coming up", ns.CraftedLine(found.list[1]),
+                "Your characters' professions can make these once you reach the level.")
         end
     end
     return lines

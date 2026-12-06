@@ -458,6 +458,32 @@ check(not text:find("Heavy Plate Legs", 1, true) and not text:find("Copper Dagge
 check(text:find("Bronze Helm for your Head at level 22", 1, true) ~= nil, "an upgrade a couple of levels away says when")
 check(text:find("Retribution", 1, true) and text:find("paladin/retribution/stat-priority-pve-dps", 1, true), "it says which spec and where the stat order comes from")
 check(#craftAdded == 1 and craftAdded[1][3] == "1 crafted upgrade your characters can make", "and it's in the window's list: " .. tostring(craftAdded[1] and craftAdded[1][3]))
+-- Trainer recipes (Wowhead's Forever data) the crafter doesn't know yet, by their skill.
+INFO[2865] = { "Rough Bronze Leggings", 16, "INVTYPE_LEGS", 4, 3 }
+INFO[2851] = { "Copper Chain Belt", 6, "INVTYPE_WAIST", 4, 3 }
+INFO[3836] = { "Green Iron Helm", 29, "INVTYPE_HEAD", 4, 3 }
+STATS["item:2865"] = { ITEM_MOD_STRENGTH_SHORT = 4, RESISTANCE0_NAME = 120 }
+STATS["item:2851"] = { RESISTANCE0_NAME = 40 }
+STATS["item:3836"] = { ITEM_MOD_STRENGTH_SHORT = 9 }
+AltGlanceDB.chars["Player-2"].professions = { { name = "Blacksmithing", level = 60, max = 150 }, { name = "Mining", level = 60 } }
+craftAdded = {}
+text = table.concat(ns.CraftedPart({ level = 20, trees = { Retribution = 5 } }, nil, function(...) craftAdded[#craftAdded + 1] = { ... } end), " | ")
+check(text:find("Smithy could learn Copper Chain Belt from a Blacksmithing trainer (1s; Blacksmithing 60 is enough), for your Waist: +40 Armor (the slot is empty).", 1, true)
+    and text:find("Needs: Copper Bar x6.", 1, true),
+    "a trainer recipe the crafter has the skill for, its cost and what it needs: " .. text)
+check(text:find("Rough Bronze Leggings from a Blacksmithing trainer (3s; once Blacksmithing reaches 80 (now 60))", 1, true) ~= nil,
+    "one a little past their skill says how much skill it needs")
+check(not text:find("Green Iron Helm", 1, true), "far past their skill (145 against 60): left out")
+check(text:find("### Recipes your characters already know", 1, true) and text:find("### Recipes they could learn from a trainer", 1, true),
+    "known and trainer recipes are listed apart")
+check(#craftAdded == 2 and craftAdded[2][3] == "2 upgrades your characters could learn to craft", "and get a row of their own: " .. tostring(craftAdded[2] and craftAdded[2][3]))
+AltGlanceDB.recipes["Player-2"].Blacksmithing.list[5] = { out = 2851 }
+text = table.concat(ns.CraftedPart({ level = 20, trees = { Retribution = 5 } }, nil), " | ")
+check(not text:find("could learn Copper Chain Belt", 1, true), "a recipe they already know isn't offered from the trainer")
+check(ns.TRAINER_RECIPES[1][1] == "Blacksmithing" and #ns.TRAINER_RECIPES > 200, "the trainer list is there (" .. #ns.TRAINER_RECIPES .. ")")
+local goggles = 0
+for _, row in ipairs(ns.TRAINER_RECIPES) do if row.own then goggles = goggles + 1 end end
+check(goggles > 10, "engineer-only gear is marked, so it's only offered to the engineer")
 AltGlanceDB = nil
 check(table.concat(ns.CraftedPart({ level = 20 }, nil), " "):find("Needs the AltGlance addon", 1, true) ~= nil, "without AltGlance, it says what's needed")
 C_Item, AltGlanceDB = savedItem, savedAlt
