@@ -142,12 +142,20 @@ end
 
 local function Bars()
     local bars = {}
-    for slot = 1, 120 do
-        local kind, id = GetActionInfo(slot)
+    -- Up to 200: Forever's controller layout keeps its buttons past the
+    -- ten bars of 12 (on the Legion Go most of a character's buttons are there).
+    for slot = 1, 200 do
+        local okInfo, kind, id = pcall(GetActionInfo, slot)
+        if not okInfo then kind = nil end
         if kind then
             local name
             if kind == "spell" then name = ns.SpellNameOf(id)
-            elseif kind == "macro" then name = "macro: " .. tostring((GetMacroInfo(id)))
+            elseif kind == "macro" then
+                -- In Forever a macro button's id is not its macro index:
+                -- the button's own text is the macro's name.
+                local okText, text = pcall(GetActionText, slot)
+                if not (okText and type(text) == "string" and text ~= "") then text = GetMacroInfo(id) end
+                name = "macro: " .. tostring(text)
             elseif kind == "item" then name = "item: " .. tostring(((C_Item and C_Item.GetItemNameByID or GetItemInfo)(id)))
             else name = kind end
             bars[#bars + 1] = { slot = slot, name = name }

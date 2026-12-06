@@ -109,9 +109,9 @@ local function CharacterPart(lines, snap)
         bars[bar] = bars[bar] or {}
         table.insert(bars[bar], ((button.slot - 1) % 12 + 1) .. "=" .. button.name)
     end
-    for bar = 1, 10 do
+    for bar = 1, 17 do
         if bars[bar] then
-            lines[#lines + 1] = ("- Bar %d%s: %s"):format(bar, bar >= 7 and " (a stance or form bar: it replaces bar 1 in that stance or form)" or "",
+            lines[#lines + 1] = ("- Bar %d%s: %s"):format(bar, bar > 10 and " (a controller or extra bar)" or bar >= 7 and " (a stance or form bar: it replaces bar 1 in that stance or form)" or "",
                 table.concat(bars[bar], ", "))
         end
     end

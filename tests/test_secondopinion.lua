@@ -465,6 +465,15 @@ do
     local places = ns.SpellPlaces(ns.Char().snapshot)
     check(places.viaMacro.Consecration == "Ret Rotation" and not places.idleMacro.Consecration and places.pressed.Judgement,
         "once the rotation macro is on a bar its spells are pressable, and a spell bound to a key counts as pressed")
+    -- Forever's controller layout: a slot past 120, and a macro id that
+    -- isn't its index (the button's text is the name).
+    ACTIONS[4] = nil
+    ACTIONS[150] = { kind = "macro", id = 99, text = "Ret Rotation" }
+    pcall(ns.TakeSnapshot)
+    places = ns.SpellPlaces(ns.Char().snapshot)
+    check(places.viaMacro.Consecration == "Ret Rotation" and not places.idleMacro.Consecration,
+        "a macro on a controller-layout button past slot 120 counts, named by its button text")
+    ACTIONS[150] = nil
     ACTIONS[3], ACTIONS[4], MACROS[2], MACROS[3] = savedActions3, nil, nil, nil
     GetNumBindings, GetBinding, GetBindingAction = nil, nil, nil
     pcall(ns.TakeSnapshot)

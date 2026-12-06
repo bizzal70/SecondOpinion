@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.7.2
+
+- **Controller buttons count as being on your bars.** Forever keeps the controller layout's buttons past the first ten bars, and names macros on them differently, so macros like Stun or Bubble were reported as "on no bar". SecondOpinion now reads all of them.
+
 ## 0.7.1
 
 - **Check in now works again.** The button now changes to Undo check-in, and chat confirms each check-in and undo. Before, the button never changed, so a second press quietly undid the check-in and "Since check-in" (and the minimap number) never reset.
