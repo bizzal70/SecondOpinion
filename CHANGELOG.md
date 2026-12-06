@@ -1,5 +1,10 @@
 # SecondOpinion
 
+## 0.8.1
+
+- **Easier to read details.** Long explanations on the right are now one point a line, with the part before each colon (who can craft it, which slot, what failed) picked out. A fight's own details are in lines too: casts, idle, failed presses, damage taken.
+- **All fights at a glance.** The first row under Your fights sums them up: typical length and first cast, idle, damage per second, your most-used spells, failed presses and damage taken, with a typical fight's timeline, your best fight under it, and the damage by spell across all of them.
+
 ## 0.8.0
 
 - **Results.** A new page with your AI's read next to SecondOpinion's own numbers. On the left: its verdict, the top 3 to change (with why), what changed since last time, what's going well and what to try next. On the right: your plan's progress, "did it help?" verdicts, and your last 30 days as two small charts (damage per second and idle). It opens by itself after a reload or login when your AI has written something new. Also the **Results** button at the bottom, and `/so results`. On a controller, **More** pages down, and B goes back.

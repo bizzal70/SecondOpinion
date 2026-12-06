@@ -206,6 +206,14 @@ check(SecondOpinionWindow and SecondOpinionWindow.__shown, "/so opens the window
 local texts = AllTexts()
 check(texts:find("Fix first", 1, true) and texts:find("Worth doing", 1, true), "the list has Fix first and Worth doing")
 check(texts:find("Your fights (3)", 1, true), "the fights are listed")
+check(texts:find("All 3 fights", 1, true) and texts:find("at a glance", 1, true), "the first fights row sums them all up")
+do
+    local r = ns.Readable("Shannbizz (Tailoring) can make a Sash for your Waist: +4 Spell Power. Bizzaal can make Boots for your Feet: +5 Armor. And 4 more.")
+    local n = select(2, r:gsub("\n", ""))
+    check(n == 2 and r:find("|cffffe39aShannbizz (Tailoring) can make a Sash for your Waist:|r +4 Spell Power.", 1, true),
+        "a wall of sentences becomes one point a line, with the part before the colon picked out: " .. r)
+    check(ns.Readable("One sentence only.") == "One sentence only." and ns.Readable("a\nb. C") == "a\nb. C", "short text and text in lines stay as they are")
+end
 check(texts:find("Your character", 1, true) and texts:find("Talents: Retribution", 1, true), "the character rows include the talent build")
 check(texts:find("What we saw", 1, true) and texts:find("What to do", 1, true), "the details show what was seen and what to do")
 check(texts:find("Since check-in", 1, true) and texts:find("This session", 1, true) and texts:find("Last 20", 1, true), "the three periods are in the title bar")

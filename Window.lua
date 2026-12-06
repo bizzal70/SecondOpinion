@@ -65,8 +65,10 @@ local function MakeDetails(parent)
     panel.sub:SetTextColor(0.7, 0.7, 0.7)
     panel.sawHead = L.Text(panel, "GameFontNormalSmall")
     panel.saw = L.Text(panel, "GameFontHighlight", "LEFT", true)
+    if panel.saw.SetSpacing then panel.saw:SetSpacing(3) end
     panel.todoHead = L.Text(panel, "GameFontNormalSmall")
     panel.todo = L.Text(panel, "GameFontHighlight", "LEFT", true)
+    if panel.todo.SetSpacing then panel.todo:SetSpacing(3) end
     panel.lineHead = L.Text(panel, "GameFontNormalSmall")
     -- The timeline: a cast is a tick, a stretch with nothing cast is red.
     local line = CreateFrame("Frame", nil, panel)
@@ -178,6 +180,26 @@ local function SpellBars(spells)
     return out, total
 end
 
+-- A wall of sentences becomes one point a line, each with the part before
+-- its colon (who, which slot, what) picked out. Text already in lines
+-- (death recaps, macros, lists) is left as it is.
+local POINT = "|cff70c2de·|r "
+local function Readable(text)
+    if type(text) ~= "string" or text:find("\n", 1, true) then return text end
+    local split = text:gsub("([%.!?])%s+(%(?%u)", "%1\n%2")
+    if not split:find("\n", 1, true) then return text end
+    local out = {}
+    for line in split:gmatch("[^\n]+") do
+        local head, rest = line:match("^([^:]-):%s(.+)$")
+        if head and #head <= 70 and not head:find("%(%s*$") then
+            line = "|cffffe39a" .. head .. ":|r " .. rest
+        end
+        out[#out + 1] = POINT .. line
+    end
+    return table.concat(out, "\n")
+end
+ns.Readable = Readable
+
 -- info: title, sub, saw, sawHead, todo, todoHead, colour, fight, bars, total, barsHead
 local function ShowInfo(info)
     local panel = details.content or details
@@ -195,9 +217,9 @@ local function ShowInfo(info)
     panel.title:SetTextColor(colour[1], colour[2], colour[3])
     Put(panel.sub, info.sub, 2)
     Put(panel.sawHead, info.saw and (info.sawHead or "What we saw"), 12)
-    Put(panel.saw, info.saw)
+    Put(panel.saw, Readable(info.saw))
     Put(panel.todoHead, info.todo and (info.todoHead or "What to do"), 10)
-    Put(panel.todo, info.todo)
+    Put(panel.todo, Readable(info.todo))
     if info.fight and #(info.fight.casts or {}) > 0 then
         Put(panel.lineHead, info.lineHead or "Casts in that fight (red: nothing cast)", 12)
         Timeline(panel, info.fight, width)
@@ -270,13 +292,14 @@ local function FightStatus(f)
 end
 
 local function FightInfo(f)
-    local parts = { ("%d casts in %ss; first at %ss; idle %ss (longest stall %ss)."):format(
-        #(f.casts or {}), ns.Fmt(f.duration), ns.Fmt(f.firstCast), ns.Fmt(f.idle), ns.Fmt(f.longestGap)) }
+    local H = "|cffffe39a"
+    local parts = { ("%sCasts:|r %d in %ss, the first at %ss"):format(H, #(f.casts or {}), ns.Fmt(f.duration), ns.Fmt(f.firstCast)),
+        ("%sIdle:|r %ss (longest stall %ss)"):format(H, ns.Fmt(f.idle), ns.Fmt(f.longestGap)) }
     local fails = {}
     for _, pair in ipairs(ns.Sorted(f.errors)) do fails[#fails + 1] = "\"" .. pair[1] .. "\" x" .. pair[2] end
-    if #fails > 0 then parts[#parts + 1] = "Failed: " .. table.concat(fails, ", ") .. "." end
+    if #fails > 0 then parts[#parts + 1] = H .. "Failed:|r " .. table.concat(fails, ", ") end
     local taken = f.meter and f.meter.DamageTaken
-    if taken and taken.total then parts[#parts + 1] = "Damage taken: " .. ns.Fmt(taken.total) .. "." end
+    if taken and taken.total then parts[#parts + 1] = H .. "Damage taken:|r " .. ns.Fmt(taken.total) end
     local recap
     if f.recap and #f.recap > 0 then
         local hits = {}
@@ -293,9 +316,61 @@ local function FightInfo(f)
         ghostHead = best and ("Your best against %s: %s damage a second, %s (idle %ss)"):format(kind, ns.Fmt(best.dps), tostring(best.date):sub(1, 10), ns.Fmt(best.idle)) or nil,
         title = FightTitle(f),
         sub = tostring(f.date) .. " · " .. tostring(f.zone) .. " · level " .. tostring(f.level),
-        saw = table.concat(parts, " "), sawHead = "The fight",
+        saw = table.concat(parts, "\n"), sawHead = "The fight",
         todo = recap, todoHead = "The last hits before you died",
         fight = f, colour = f.died and RED or nil,
+    }
+end
+
+-- The first row under Your fights: all of them at once, with a typical
+-- fight's timeline, the best one under it, and the damage by spell.
+local function FightsSummary(a, fights)
+    local list = {}
+    for _, row in ipairs(fights) do list[#list + 1] = row.fight end
+    local t = ns.Totals(list)
+    local H = "|cffffe39a"
+    local lengths, stalls, casts, withCasts = {}, {}, {}, {}
+    for _, f in ipairs(list) do
+        lengths[#lengths + 1] = f.duration or 0
+        if f.longestGap then stalls[#stalls + 1] = f.longestGap end
+        for _, c in ipairs(f.casts or {}) do if c.spell then casts[c.spell] = (casts[c.spell] or 0) + 1 end end
+        if #(f.casts or {}) > 0 then withCasts[#withCasts + 1] = f end
+    end
+    local function Top(map, n, quote)
+        local out = {}
+        for _, pair in ipairs(ns.Sorted(map)) do
+            if #out < n then out[#out + 1] = (quote and ("\"" .. pair[1] .. "\"") or pair[1]) .. " x" .. pair[2] end
+        end
+        return table.concat(out, ", ")
+    end
+    local lines = {
+        ("%sFights:|r %d, %d death%s"):format(H, #list, t.deaths, t.deaths == 1 and "" or "s"),
+        ("%sTypical length:|r %ss; first cast at %ss"):format(H, ns.Fmt(ns.Median(lengths) or 0), ns.Fmt(t.medianFirst or 0)),
+        ("%sIdle:|r %d%% of fight time; a typical longest stall %ss"):format(H, t.idlePct or 0, ns.Fmt(ns.Median(stalls) or 0)),
+    }
+    if t.dps then lines[#lines + 1] = ("%sDamage per second:|r %s"):format(H, ns.Fmt(t.dps)) end
+    if next(casts) then lines[#lines + 1] = H .. "Casts:|r " .. Top(casts, 5) end
+    if next(t.errors) then lines[#lines + 1] = H .. "Failed:|r " .. Top(t.errors, 3, true) end
+    if t.taken > 0 then lines[#lines + 1] = ("%sDamage taken:|r %s%s"):format(H, ns.Fmt(t.taken), t.avoidable > 0 and (" (" .. ns.Fmt(t.avoidable) .. " avoidable)") or "") end
+    -- A typical fight: the one of middle length.
+    table.sort(withCasts, function(x, y) return (x.duration or 0) < (y.duration or 0) end)
+    local typical = withCasts[math.max(1, math.ceil(#withCasts / 2))]
+    local best
+    for _, f in ipairs(withCasts) do
+        local done = f.meter and f.meter.DamageDone
+        local dps = done and done.perSecond
+        if dps and (not best or dps > best.dps) then best = { dps = dps, f = f } end
+    end
+    local bars, total = {}, 0
+    for spell, amount in pairs(t.bySpell) do bars[#bars + 1] = { spell, amount }; total = total + amount end
+    table.sort(bars, function(x, y) return x[2] > y[2] end)
+    return {
+        title = "All " .. #list .. " fights", sub = (a.label or "") .. " · at a glance",
+        saw = table.concat(lines, "\n"), sawHead = "In short",
+        fight = typical, lineHead = typical and ("A typical fight: " .. FightTitle(typical) .. " (red: nothing cast)") or nil,
+        ghost = best and best.f ~= typical and best.f or nil,
+        ghostHead = best and ("Your best of these: %s, %s damage a second"):format(FightTitle(best.f), ns.Fmt(best.dps)) or nil,
+        bars = #bars > 0 and bars or nil, total = total, barsHead = "Where the damage came from, all fights",
     }
 end
 
@@ -542,7 +617,14 @@ function Refresh()
     for _, f in ipairs(a.fights) do
         if #fights < 25 and not ns.TinyFight(f) then fights[#fights + 1] = { kind = "fight", fight = f, key = "fight:" .. tostring(f.id) } end
     end
-    Section("Your fights (" .. #fights .. ")", fights)
+    if #fights > 1 then
+        local okSum, info = pcall(FightsSummary, a, fights)
+        if okSum and info then
+            table.insert(fights, 1, { kind = "char", key = "fights:summary", icon = "Interface\\Icons\\INV_Misc_Spyglass_03",
+                title = info.title, desc = "at a glance", status = a.now.dps and (ns.Fmt(a.now.dps) .. "/s") or "", info = info })
+        end
+    end
+    Section("Your fights (" .. (#fights > 1 and #fights - 1 or #fights) .. ")", fights)
     local chars = CharacterRows(a)
     for _, row in ipairs(chars) do row.key = "char:" .. row.title:match("^[^:]+") end
     Section("Your character", chars)
