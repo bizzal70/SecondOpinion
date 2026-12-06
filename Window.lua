@@ -650,6 +650,8 @@ local function OpenAsk()
     askCover.intro:SetText(("Your report is ready: %s (%d fight%s%s), your last 30 days, talents, gear, bars and macros.\n1. Press |cffffd100Save the file|r (your UI reloads to write it; logging out writes it too).\n2. Tell an AI that can read files on this computer (Claude's desktop app, for one): |cffffffff\"Read %s and coach me.\"|r In a web chat, upload that file.\n|cffaaaaaaOr copy the text below.|r"):format(
         (a.label or ""):lower(), #a.fights, #a.fights == 1 and "" or "s", detail, ns.ReportFilePath()))
     if options then options:Hide() end
+    local results = ns.ResultsCover and ns.ResultsCover()
+    if results then results:Hide() end
     askCover:Show()
     -- On a controller the box isn't focused: it would bring up the keyboard.
     if not (ns.DPad and ns.DPad.PadUI and ns.DPad.PadUI()) then
@@ -704,6 +706,8 @@ local function Create()
     window:SetScript("OnHide", function()
         if askCover then askCover:Hide() end
         if options then options:Hide() end
+        local results = ns.ResultsCover and ns.ResultsCover()
+        if results then results:Hide() end
     end)
     if ns.CloseWithPadB then ns.CloseWithPadB(window, addonName .. "Window") end
     if SecondOpinionDB.big then window:SetScale(1.2) end
@@ -711,11 +715,15 @@ local function Create()
     window.padBack = function()
         if askCover and askCover:IsShown() then askCover:Hide(); return true end
         if options and options:IsShown() then options:Hide(); return true end
+        local results = ns.ResultsCover and ns.ResultsCover()
+        if results and results:IsShown() then results:Hide(); return true end
         return false
     end
 
     local optionsButton = L.Button(window.head, "Options", function()
         if askCover then askCover:Hide() end
+        local results = ns.ResultsCover and ns.ResultsCover()
+        if results then results:Hide() end
         if options:IsShown() then options:Hide() else options:Show() end
     end, nil, 84, 30)
     optionsButton:SetPoint("RIGHT", window.close, "LEFT", -8, 0)
@@ -786,7 +794,14 @@ local function Create()
         end)
         checkButton:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end
-    window.foot.hint:SetWidth(300)
+    -- Results: your AI's read beside SecondOpinion's own numbers.
+    local resultsButton = L.Button(window.foot, "Results", function()
+        if askCover then askCover:Hide() end
+        if options then options:Hide() end
+        ns.OpenResults(window)
+    end, nil, 100, 34)
+    resultsButton:SetPoint("LEFT", checkButton, "RIGHT", L.GAP, 0)
+    window.foot.hint:SetWidth(260)
     BuildOptions()
 end
 
@@ -801,6 +816,13 @@ end
 function ns.ShowAsk()
     ns.ToggleWindow(true)
     OpenAsk()
+end
+
+function ns.ShowResults()
+    ns.ToggleWindow(true)
+    if askCover then askCover:Hide() end
+    if options then options:Hide() end
+    ns.OpenResults(window)
 end
 
 function ns.WindowShown() return window ~= nil and window:IsShown() end

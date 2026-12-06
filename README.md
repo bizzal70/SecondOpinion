@@ -15,6 +15,7 @@ Nothing is sent anywhere. Everything stays on your computer until you decide to 
 ## The window
 
 - **Your plan** (if your AI wrote you one): a checklist that ticks itself off as you do things.
+- **Results**: your AI's read (how you're doing, what to change first, what changed since last time, what to try next) beside SecondOpinion's own numbers: your plan's progress, "did it help?" verdicts and your last 30 days as two small charts. It opens by itself after a reload or login when your AI has written something new.
 - **Fix first, Worth doing, Going well**: each finding says what was seen (with numbers) and what to do.
 - **Your fights**: a timeline of your casts (red = nothing cast), damage by spell, the last hits before a death, and your best fight against the same enemy underneath.
 - **Your character**: talents against researched Forever builds, gear, action bars and macros, crafted upgrades your own characters can make, experiments, your last 7 and 30 days, and leveling pace (with SessionRecap).
@@ -59,6 +60,8 @@ If your AI can write files, ask: *"Write me a SecondOpinion plan file."* The rep
 
 The plan shows at the top of the window. It ticks itself off when you take a talent, put a spell on a bar, wear better gear or reach a level. A macro in the plan is made with one press. Steps the game can't see, you tick yourself.
 
+Ask for *"a plan with your read"* and your AI also writes its verdict, top 3 and what to try next. After your next /reload or login, SecondOpinion opens it on the **Results** page.
+
 <details>
 <summary>The plan file format (for AIs and tinkerers)</summary>
 
@@ -77,6 +80,13 @@ Plan.lua
 SecondOpinionPlan = SecondOpinionPlan or {}
 SecondOpinionPlan["First-Last"] = {
     written = "2026-12-07", by = "Claude", summary = "Tighter rotation, fewer deaths",
+    read = {
+        verdict = "Good start: talents are right, gear and idle time hold you back.",
+        top = { { text = "Fill your head slot", why = "Empty at level 15" }, { text = "Fight more, wait less", why = "4% of your time was fighting" } },
+        since = "You took Improved Judgement: damage up 6%.",
+        good = "One death in 60 fights.",
+        next = "Pull the next enemy while you finish this one.",
+    },
     items = {
         { text = "Take Benediction 5/5", why = "Cheaper spells", talent = "Benediction", rank = 5 },
         { text = "Put Consecration on a bar", why = "For groups of enemies", spell = "Consecration" },
@@ -89,7 +99,7 @@ SecondOpinionPlan["First-Last"] = {
 }
 ```
 
-The auto-ticks are: `talent` with `rank`, `spell` (on a bar or in a macro on a bar), `macro` with `body` (name up to 16 letters, body up to 255), `slot` with `itemLevel`, `level`, and `experiment` (compares the 15 fights after it with the 20 before). Items with none of these are ticked by hand.
+The auto-ticks are: `talent` with `rank`, `spell` (on a bar or in a macro on a bar), `macro` with `body` (name up to 16 letters, body up to 255), `slot` with `itemLevel`, `level`, and `experiment` (compares the 15 fights after it with the 20 before). Items with none of these are ticked by hand. `read` is optional: `verdict`, `top` (up to 3, each `text` and `why`, or plain words), `since`, `good` and `next`, all shown on the Results page.
 
 </details>
 
@@ -118,6 +128,7 @@ Extra help along the way: when you target an enemy that killed you before, a lin
 | `/so` | Open the window |
 | `/so ask` | Ask my AI |
 | `/so checkin` | Start a new check-in |
+| `/so results` | Your AI's read and your progress |
 | `/so button` | Show or hide the minimap button |
 | `/so clear` | Forget this character's fights |
 | `/so errors` | Errors SecondOpinion noted, for a bug report |

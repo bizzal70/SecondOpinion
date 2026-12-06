@@ -727,6 +727,39 @@ do
     report = ns.BuildReport(char.fights)
     check(report:find("## Their other characters", 1, true) and report:find("Shanbiz-Grimbane", 1, true) and not report:find("- " .. ns.FolderName() .. " (updated", 1, true), "the report lists the other characters, not this one")
     check(report:find("## Experiments", 1, true) and report:find("## Enemies that killed them", 1, true) and report:find("## Last 7 days", 1, true), "the report has experiments, enemies and the week")
+
+    -- Results (0.8.0): the AI's read beside SecondOpinion's numbers.
+    SecondOpinionPlan = nil
+    check(ns.ResultsKey() == nil, "no plan file, no results to show")
+    pcall(ns.ShowResults)
+    check(AllTexts():find("No read from your AI yet", 1, true), "Results without a plan says how to get one")
+    local cover = ns.ResultsCover()
+    cover:Hide()
+    SecondOpinionPlan = { [ns.FolderName()] = { written = "2026-12-07", by = "Claude", summary = "Fill the slots",
+        read = { verdict = "Solid start: your talents are right, your gear is thin.",
+            top = { { text = "Wear a helmet", why = "The slot is empty" }, "Fight more, wait less" },
+            since = "You took Improved Judgement: damage up 6%.", good = "No deaths this week.", next = "Try the new macro for 15 fights." },
+        items = { { text = "Reach level 2", why = "x", level = 2 }, { text = "Ask Bizzaal for bracers", why = "y" } } } }
+    local printed = #PRINTED
+    ns.ResultsOnLogin()
+    local texts = AllTexts()
+    check(cover.__shown, "new results open by themselves after a reload or login")
+    check(table.concat(PRINTED, " ", printed + 1):find("new results from Claude", 1, true), "and chat says where they came from")
+    check(texts:find("Solid start", 1, true) and texts:find("1. Wear a helmet", 1, true) and texts:find("2. Fight more, wait less", 1, true)
+        and texts:find("Since last time", 1, true) and texts:find("Try the new macro", 1, true), "the AI's read: verdict, top things, since last time, try next")
+    check(texts:find("Your plan: 1 of 2 done", 1, true) and texts:find("Did it help?", 1, true), "the plan's progress and the experiments are beside it")
+    check(texts:find("Last 30 days", 1, true) and texts:find("Damage per second: up to", 1, true) and texts:find("Idle: up to", 1, true), "the last 30 days as two charts")
+    cover:Hide()
+    ns.ResultsOnLogin()
+    check(not cover.__shown, "seen results don't open again")
+    SecondOpinionPlan[ns.FolderName()].read.verdict = "Better: idle is down."
+    IN_COMBAT = true
+    ns.ResultsOnLogin()
+    check(not cover.__shown, "not in a fight")
+    IN_COMBAT = false
+    ns.ResultsOnLogin()
+    check(cover.__shown, "a changed read opens again")
+    check(SecondOpinionWindow.padBack() and not cover.__shown, "B leaves Results first")
     SecondOpinionPlan = nil
     CLOCK = clockWas
 end

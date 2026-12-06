@@ -1,5 +1,11 @@
 # SecondOpinion
 
+## 0.8.0
+
+- **Results.** A new page with your AI's read next to SecondOpinion's own numbers. On the left: its verdict, the top 3 to change (with why), what changed since last time, what's going well and what to try next. On the right: your plan's progress, "did it help?" verdicts, and your last 30 days as two small charts (damage per second and idle). It opens by itself after a reload or login when your AI has written something new. Also the **Results** button at the bottom, and `/so results`. On a controller, **More** pages down, and B goes back.
+- The report asks file-writing AIs for their read along with the plan, and shows last time's read so the next one can say what changed.
+- The first time after updating, quit the game and start it again (a new file was added).
+
 ## 0.7.2
 
 - **Controller buttons count as being on your bars.** Forever keeps the controller layout's buttons past the first ten bars, and names macros on them differently, so macros like Stun or Bubble were reported as "on no bar". SecondOpinion now reads all of them.

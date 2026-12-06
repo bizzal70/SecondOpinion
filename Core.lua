@@ -174,6 +174,8 @@ frame:SetScript("OnEvent", function(self, event, arg)
         if ns.UpdateMinimapButton then ns.UpdateMinimapButton() end
         pcall(SaveNotice)
         if C_Timer and ns.WeeklyNotice then C_Timer.After(6, function() pcall(ns.WeeklyNotice) end) end
+        -- New results from the AI (its plan file changed): open them.
+        if C_Timer and ns.ResultsOnLogin then C_Timer.After(5, function() pcall(ns.ResultsOnLogin) end) end
         if not SecondOpinionDB.greeted then
             SecondOpinionDB.greeted = true
             ns.Print("recording your fights. Click the spyglass by the minimap to see how you're doing.")
@@ -214,6 +216,8 @@ SlashCmdList.SECONDOPINION = function(msg)
         ns.CheckIn()
         ns.Print("checked in: Since check-in counts from here.")
         if ns.RefreshWindow then ns.RefreshWindow() end
+    elseif msg == "results" then
+        if ns.ShowResults then ns.ShowResults() end
     elseif msg == "logtest" then
         -- Can an addon write to the game's own log files (Logs folder)
         -- right away, with no /reload? This finds out.
@@ -230,7 +234,7 @@ SlashCmdList.SECONDOPINION = function(msg)
         end
         ns.Print("log test '" .. mark .. "': " .. table.concat(tried, "; ") .. ". Look for that line in the game's Logs folder.")
     elseif msg == "help" or msg == "?" then
-        ns.Print("/so opens the window; /so ask: the report for your AI; /so checkin: start a new check-in; /so button: the minimap button; /so clear: forget this character's fights. Found a bug? /so errors.")
+        ns.Print("/so opens the window; /so ask: the report for your AI; /so checkin: start a new check-in; /so results: your AI's read; /so button: the minimap button; /so clear: forget this character's fights. Found a bug? /so errors.")
     else
         ns.ToggleWindow()
     end

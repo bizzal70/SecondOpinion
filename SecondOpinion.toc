@@ -2,7 +2,7 @@
 ## Title: SecondOpinion
 ## Notes: Records your character and your fights and writes a report your own AI (Claude, ChatGPT...) can coach you from. Type /so.
 ## Author: bizzal70
-## Version: 0.7.2
+## Version: 0.8.0
 ## SavedVariables: SecondOpinionDB
 ## SavedVariablesPerCharacter: SecondOpinionReport, SecondOpinionChar
 ## AddonCompartmentFunc: SecondOpinion_OnAddonCompartmentClick
@@ -25,4 +25,5 @@ Coach.lua
 Analysis.lua
 Look.lua
 Window.lua
+Results.lua
 MinimapButton.lua

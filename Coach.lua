@@ -457,7 +457,9 @@ ns.PLAN_FORMAT = [[
 If the player asks for a plan, you can write one they'll see in the game as a checklist that ticks itself off. Make the folder `World of Warcraft\_forever_\Interface\AddOns\SecondOpinionPlan\` with two files:
 - `SecondOpinionPlan.toc`: the lines `## Interface: 16001`, `## Title: SecondOpinion Plan`, `## Dependencies: SecondOpinion` and `Plan.lua`
 - `Plan.lua`: `SecondOpinionPlan = SecondOpinionPlan or {}` then `SecondOpinionPlan["%s"] = { written = "YYYY-MM-DD", by = "your name", summary = "one line", items = { ... } }`
-Each item is a table with `text` (what to do, short) and `why`, plus one of these so the game can tick it: `talent = "Name", rank = n`; `spell = "Name"` (on a bar or in a macro on a bar); `macro = "Name", body = "/cast ..."` (the player can make it with one press; name up to 16 letters, body up to 255); `slot = "Main hand", itemLevel = n`; `level = n`; `experiment = "short label"` (compares the 15 fights after it with the 20 before). Items with none of these are ticked by hand. Keep it to 3-7 items. The first time, the player restarts the game to load it; after changes, /reload.
+Each item is a table with `text` (what to do, short) and `why`, plus one of these so the game can tick it: `talent = "Name", rank = n`; `spell = "Name"` (on a bar or in a macro on a bar); `macro = "Name", body = "/cast ..."` (the player can make it with one press; name up to 16 letters, body up to 255); `slot = "Main hand", itemLevel = n`; `level = n`; `experiment = "short label"` (compares the 15 fights after it with the 20 before). Items with none of these are ticked by hand. Keep it to 3-7 items.
+Also add your read, shown on the Results page (it opens by itself when it changes): `read = { verdict = "one or two sentences: how they're doing", top = { { text = "short", why = "the evidence" }, ... up to 3 }, since = "what changed since your last read, and whether it helped", good = "what's going well", next = "one thing to try next session" }`. Plain words, numbers from the report.
+The first time, the player restarts the game to load it; after changes, /reload.
 ]]
 
 function ns.CoachPart()
@@ -468,6 +470,9 @@ function ns.CoachPart()
         Add(("## The plan they're following (%d of %d done)"):format(state.done, #state.items))
         if state.plan.summary then Add("- " .. tostring(state.plan.summary)) end
         Add(("- Written %s by %s."):format(tostring(state.plan.written or "?"), tostring(state.plan.by or "their AI")))
+        local read = type(state.plan.read) == "table" and state.plan.read
+        if read and read.verdict then Add("- Last time's read: " .. tostring(read.verdict)) end
+        if read and read.next then Add("- Last time's \"try next\": " .. tostring(read.next)) end
         for _, entry in ipairs(state.items) do
             Add(("- [%s] %s"):format(entry.done and "x" or " ", entry.item.text))
         end
