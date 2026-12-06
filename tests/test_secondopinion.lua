@@ -226,6 +226,22 @@ check(SecondOpinionDB.report:find("## How am I doing? (Since check-in)", 1, true
 check(SecondOpinionDB.report:find("## Talent build check", 1, true), "the report has the talent build check")
 check(AllTexts():find("Ctrl+C", 1, true), "Ask my AI says how to copy it")
 check(SecondOpinionDB.reportPeriod == "checkin", "the saved file holds the period asked about")
+check(type(SecondOpinionReport) == "table" and #SecondOpinionReport.lines > 10, "Ask my AI also fills the per-character report file, one line per string")
+check(table.concat(SecondOpinionReport.lines, "\n") == SecondOpinionDB.report, "the file's lines are the whole report, in order")
+check(SecondOpinionReport.about:find("read every line", 1, true) ~= nil, "the file tells the AI how to read it")
+check(AllTexts():find("Bizzal\\SavedVariables\\SecondOpinion.lua", 1, true) ~= nil, "Ask my AI names the file to give the AI")
+local reloaded = false
+ReloadUI = function() reloaded = true end
+Button("^Save the file$").__scripts.OnClick(Button("^Save the file$"))
+check(reloaded, "Save the file reloads the UI so the game writes it")
+ReloadUI = nil
+local realUnitName = UnitName
+UnitName = function(unit) if unit == "player" then return "Shannizz", "Wolfbane" end return realUnitName(unit) end
+check(ns.FolderName() == "Shannizz-Wolfbane", "the folder name has the surname, like the game's character folder")
+UnitName = realUnitName
+SecondOpinionReport = nil
+ns.WriteReport()
+check(SecondOpinionReport and #SecondOpinionReport.lines > 10, "the logout report fills the file too")
 
 -- The line in chat after a fight, when ticked.
 SecondOpinionDB.afterFight = true

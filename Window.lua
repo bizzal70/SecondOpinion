@@ -493,6 +493,10 @@ local function BuildAsk()
     scroll:SetScrollChild(askBox)
     local select = L.Button(askCover, "Select all", function() askBox:SetFocus(); askBox:HighlightText() end, nil, 110, 30)
     select:SetPoint("BOTTOMLEFT", 16, 14)
+    -- Addons can only write files when the UI reloads or the player logs out.
+    local save = L.Button(askCover, "Save the file", function() if ReloadUI then ReloadUI() end end, nil, 130, 30)
+    save:SetPoint("LEFT", select, "RIGHT", 10, 0)
+    askCover.save = save
 end
 
 local function OpenAsk()
@@ -501,10 +505,11 @@ local function OpenAsk()
     local text = ns.BuildReport(a.fights, ns.FindingsText(a))
     -- The saved file holds what was asked for, too.
     SecondOpinionDB.report, SecondOpinionDB.reportPeriod = text, Period()
+    ns.SaveReportFile(text)
     askCover.text = text
     askBox:SetText(text)
-    askCover.intro:SetText(("Copy this into Claude, ChatGPT or any AI chat and ask what to improve. It covers %s: %d fights, your talents, gear, bars and macros.\n|cffaaaaaaOn a PC it's selected: press Ctrl+C. On a handheld or phone: /reload or log out, then give your AI the file WTF\\Account\\(your account)\\SavedVariables\\SecondOpinion.lua.|r"):format(
-        (a.label or ""):lower(), #a.fights))
+    askCover.intro:SetText(("Your report is ready for your AI. It covers %s: %d fights, your talents, gear, bars and macros.\n1. Press |cffffd100Save the file|r below (it reloads your UI; logging out saves it too).\n2. Tell Claude, ChatGPT or any AI program on this computer: |cffffffff\"Read %s and coach me.\"|r\n|cffaaaaaaOr copy the text below instead (on a PC it's selected: press Ctrl+C).|r"):format(
+        (a.label or ""):lower(), #a.fights, ns.ReportFilePath()))
     if options then options:Hide() end
     askCover:Show()
     askBox:SetFocus()

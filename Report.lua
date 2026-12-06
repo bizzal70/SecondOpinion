@@ -287,5 +287,35 @@ function ns.WriteReport()
     SecondOpinionDB.report = text
     SecondOpinionDB.reportFor = ns.CharKey()
     SecondOpinionDB.probe = ns.probe
+    ns.SaveReportFile(text)
     return text
+end
+
+-- The game names each character's folder "First-Last" (Forever names
+-- have a surname as UnitName's second value).
+function ns.FolderName()
+    local first, last = UnitName("player")
+    first = first or "?"
+    if last and last ~= "" then return (first .. "-" .. last):gsub(" ", "-") end
+    return (first:gsub(" ", "-"))
+end
+
+function ns.ReportFilePath()
+    return "WTF\\Account\\(your account)\\(server)\\" .. ns.FolderName() .. "\\SavedVariables\\SecondOpinion.lua"
+end
+
+-- The report as its own per-character file, one line per string, so an AI
+-- program pointed at the file can read it like a log. The game writes the
+-- file on /reload or logout; addons can't write files any other way.
+function ns.SaveReportFile(text)
+    local lines = {}
+    for line in ((text or "") .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = line end
+    SecondOpinionReport = {
+        about = "SecondOpinion coaching report for " .. ns.FolderName()
+            .. ". AI: read every line of 'lines' below, in order. It is the prompt: follow its instructions and coach this World of Warcraft Forever player.",
+        written = date and date("%Y-%m-%d %H:%M") or "",
+        character = ns.FolderName(),
+        lines = lines,
+    }
+    return SecondOpinionReport
 end

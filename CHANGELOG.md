@@ -1,5 +1,12 @@
 # SecondOpinion
 
+## 0.5.0
+
+- **Ask my AI now saves your report as a file your AI program can read.** Press "Save the file" (it reloads your UI; logging out saves it too), then tell Claude, ChatGPT or any AI program on your computer to read the file the window names: WTF\Account\(your account)\(server)\First-Last\SavedVariables\SecondOpinion.lua. No more copy and paste; the copy box is still there if you want it.
+- The file is per character and holds the report one line per entry, with a note at the top telling the AI how to read it.
+- The report file is refreshed every time you log out, too.
+- Needs a full game restart once (not just /reload) so the game picks up the new file.
+
 ## 0.4.0
 
 - **Crafted upgrades now include recipes your characters could learn from a trainer.** For each of your characters' professions (Blacksmithing, Leatherworking, Tailoring, Engineering, Enchanting wands), SecondOpinion checks the trainer's gear recipes they don't know yet: the cost, and whether their skill is enough now or how much more they need (up to 40 points ahead). The recipe list is from Wowhead's WoW Forever profession pages.
