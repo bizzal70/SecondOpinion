@@ -757,15 +757,17 @@ local function Create()
         local now = GetTime and GetTime() or 0
         if now < undoUntil and ns.UndoCheckIn() then
             undoUntil = 0
-            checkButton:SetText("Check in now")
+            checkButton:SetLabel("Check in now")
             L.SetNotice(window, "Check-in undone: Since check-in counts from your earlier mark again.", nil, nil, false)
+            ns.Print("check-in undone.")
         else
             ns.CheckIn()
             undoUntil = now + 60
-            checkButton:SetText("Undo check-in")
+            checkButton:SetLabel("Undo check-in")
             L.SetNotice(window, "Checked in: Since check-in counts from here. Play a while, then come back.", nil, nil, false)
+            ns.Print("checked in: Since check-in counts from here. Press Undo check-in within a minute to take it back.")
             C_Timer.After(60, function()
-                if (GetTime and GetTime() or 0) >= undoUntil then checkButton:SetText("Check in now") end
+                if (GetTime and GetTime() or 0) >= undoUntil then checkButton:SetLabel("Check in now") end
             end)
         end
         SecondOpinionDB.period = "checkin"

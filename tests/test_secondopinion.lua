@@ -212,6 +212,7 @@ check(texts:find("Since check-in", 1, true) and texts:find("This session", 1, tr
 
 -- Check in: the period starts over.
 Button("^Check in now$").__scripts.OnClick(Button("^Check in now$"))
+check(Button("^Undo check%-in$") ~= nil, "after checking in, the button visibly says Undo check-in")
 local function ButtonCount()
     for _, region in ipairs(regions) do
         if region.__parent == SecondOpinionMinimapButton and region.__text ~= nil then return region.__text end
