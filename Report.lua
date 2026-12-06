@@ -95,21 +95,37 @@ local function CharacterPart(lines, snap)
     lines[#lines + 1] = "- " .. table.concat(ns.Unique(snap.spells), ", ")
     lines[#lines + 1] = ""
     lines[#lines + 1] = "## Action bars"
-    local bars, onBar = {}, {}
+    local bars = {}
     for _, button in ipairs(snap.bars or {}) do
         local bar = math.floor((button.slot - 1) / 12) + 1
         bars[bar] = bars[bar] or {}
         table.insert(bars[bar], ((button.slot - 1) % 12 + 1) .. "=" .. button.name)
-        onBar[button.name] = true
     end
     for bar = 1, 10 do
         if bars[bar] then lines[#lines + 1] = ("- Bar %d: %s"):format(bar, table.concat(bars[bar], ", ")) end
     end
-    local missing = {}
-    for _, spell in ipairs(ns.Unique(snap.spells)) do
-        if not onBar[spell] then missing[#missing + 1] = spell end
+    -- Controller buttons and keys bound straight to a macro, spell or item.
+    local pads, keys = {}, {}
+    for _, binding in ipairs(snap.bindings or {}) do
+        local text = tostring(binding.key) .. "=" .. tostring(binding.command)
+        if tostring(binding.key):find("PAD", 1, true) then pads[#pads + 1] = text
+        else keys[#keys + 1] = text end
     end
-    lines[#lines + 1] = "- Known spells not on any bar (some may be in macros): " .. (#missing > 0 and table.concat(missing, ", ") or "none")
+    if #pads > 0 then lines[#lines + 1] = "- Controller buttons (ACTIONBUTTONn = bar 1's button n): " .. table.concat(pads, ", ") end
+    if #keys > 0 then lines[#lines + 1] = "- Keys bound to a macro, spell or item: " .. table.concat(keys, ", ") end
+    local places = ns.SpellPlaces({ spells = ns.Unique(snap.spells), bars = snap.bars, bindings = snap.bindings, macros = snap.macros })
+    local via, idle = {}, {}
+    for _, spell in ipairs(ns.Unique(snap.spells)) do
+        if places.viaMacro[spell] then via[#via + 1] = ("%s (%s)"):format(spell, places.viaMacro[spell]) end
+        if places.idleMacro[spell] then idle[#idle + 1] = ("%s (%s)"):format(spell, places.idleMacro[spell]) end
+    end
+    if #via > 0 then
+        lines[#lines + 1] = "- Known spells cast by a macro that is on a bar or a key/controller button (these ARE pressable): " .. table.concat(via, ", ")
+    end
+    if #idle > 0 then
+        lines[#lines + 1] = "- Known spells only in a macro that is on no bar or key: " .. table.concat(idle, ", ")
+    end
+    lines[#lines + 1] = "- Known spells not on any bar, key or macro: " .. (#places.off > 0 and table.concat(places.off, ", ") or "none")
     lines[#lines + 1] = ""
     lines[#lines + 1] = "## Macros"
     for _, macro in ipairs(snap.macros or {}) do

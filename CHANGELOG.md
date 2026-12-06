@@ -1,5 +1,10 @@
 # SecondOpinion
 
+## 0.2.2
+
+- **Spells in your macros count as on your bars.** If a macro on a bar or a controller button casts Judgement, the report says Judgement can be pressed (and through which macro), instead of listing it as missing. Spells only in a macro you never put anywhere are named separately.
+- **Controller buttons and key bindings are in the report.** What each controller button does (including other addons' bindings), and any key bound straight to a macro, spell or item, so your AI sees the whole picture on a handheld.
+
 ## 0.2.1
 
 - **The controller cursor does less in the background:** it only looks the window over while a controller is in use, and once a second (not four times) while it stays on one button.

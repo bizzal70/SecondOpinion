@@ -370,6 +370,39 @@ check(not report:find("from  ", 1, true) and report:find("Attack 50 (100%)", 1, 
 check(not report:find("Healing done", 1, true) and not report:find("Interrupts 0", 1, true), "healing and interrupts at nothing are left out")
 check(report:find("Damage taken 0", 1, true) and not report:find("? per second", 1, true), "damage taken stays, with no '? per second'")
 
+-- Spells cast by a macro on a bar or a controller button count as pressable.
+check(ns.MacroCasts("/cast [harm] Judgement", "Judgement") and not ns.MacroCasts("/cast Seal of Righteousness", "Seal")
+    and not ns.MacroCasts("/cast Improved Judgement", "Judgement") and ns.MacroCasts("/castsequence reset=combat Holy Strike, Consecration", "Consecration"),
+    "a macro names a spell only as a whole name")
+do
+    local savedActions3 = ACTIONS[3]
+    ACTIONS[3] = nil                       -- the Seal macro is now only on a controller button
+    MACROS[2] = { name = "Ret Rotation", icon = 1, body = "#showtooltip\n/castsequence reset=combat Consecration, Holy Light" }
+    MACROS[3] = { name = "Old", icon = 1, body = "/cast Consecration\n/cast Holy Light" }
+    local BINDS = { { "MACRO Seal", "PAD3" }, { "SPELL Judgement", "F" } }
+    GetNumBindings = function() return #BINDS end
+    GetBinding = function(i) return BINDS[i][1], "MACRO", BINDS[i][2] end
+    GetBindingAction = function(key) if key == "PAD1" then return "ACTIONBUTTON1" elseif key == "PAD3" then return "MACRO Seal" end return "" end
+    pcall(ns.TakeSnapshot)
+    report = ns.BuildReport(ns.Char().fights)
+    local bars = report:match("## Action bars\n(.-)\n\n") or ""
+    check(bars:find("Controller buttons (ACTIONBUTTONn = bar 1's button n): PAD3=MACRO Seal", 1, true) and bars:find("PAD1=ACTIONBUTTON1", 1, true),
+        "the controller buttons are listed: " .. bars)
+    check(bars:find("Keys bound to a macro, spell or item: F=SPELL Judgement", 1, true), "keys bound to a spell are listed")
+    check(bars:find("(these ARE pressable): Seal of Righteousness (Seal)", 1, true), "a spell in a macro on a controller button is pressable: " .. bars)
+    check(bars:find("only in a macro that is on no bar or key: Consecration (Ret Rotation), Holy Light (Ret Rotation)", 1, true),
+        "a spell only in an unused macro is said so: " .. bars)
+    check(bars:find("not on any bar, key or macro: none", 1, true), "nothing is left out: " .. bars)
+    ACTIONS[4] = { kind = "macro", id = 2 }
+    pcall(ns.TakeSnapshot)
+    local places = ns.SpellPlaces(ns.Char().snapshot)
+    check(places.viaMacro.Consecration == "Ret Rotation" and not places.idleMacro.Consecration and places.pressed.Judgement,
+        "once the rotation macro is on a bar its spells are pressable, and a spell bound to a key counts as pressed")
+    ACTIONS[3], ACTIONS[4], MACROS[2], MACROS[3] = savedActions3, nil, nil, nil
+    GetNumBindings, GetBinding, GetBindingAction = nil, nil, nil
+    pcall(ns.TakeSnapshot)
+end
+
 -- Old characters are forgotten past 20.
 for i = 1, 25 do SecondOpinionDB.chars["US Alt" .. i] = { fights = {}, playedAt = i } end
 ns.ForgetOldChars(ns.CharKey())

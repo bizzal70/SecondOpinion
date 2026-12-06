@@ -208,18 +208,63 @@ local function FightWith(fights, text)
     end
 end
 
+-- Whether a macro's text names `spell` as a whole name ("Seal" is not
+-- "Seal of Righteousness"; "Judgement" is not "Improved Judgement").
+local function MacroCasts(body, spell)
+    for line in (tostring(body or "") .. "\n"):gmatch("([^%c]*)%c") do
+        -- "/cast", "/castsequence", "/use" and the like; not "#showtooltip".
+        local rest = line:match("^%s*/%a+%s+(.*)$")
+        if rest then
+            for clause in (rest .. ";"):gmatch("([^;]*);") do
+                clause = clause:gsub("%b[]", ""):gsub("reset=%S+", "")
+                for name in (clause .. ","):gmatch("([^,]*),") do
+                    name = name:gsub("^%s*!?", ""):gsub("%s*%b()%s*$", ""):gsub("%s+$", "")
+                    if name == spell then return true end
+                end
+            end
+        end
+    end
+    return false
+end
+ns.MacroCasts = MacroCasts
+
+-- Where each known spell can be pressed from:
+--   pressed[spell] = true          on a bar button or bound to a key
+--   viaMacro[spell] = macro name   cast by a macro that's on a bar or a key
+--   idleMacro[spell] = macro name  only in a macro that's on no bar or key
+--   off = { spells in none of these }
+function ns.SpellPlaces(snap)
+    local pressed, usedMacros = {}, {}
+    for _, button in ipairs(snap.bars or {}) do
+        pressed[button.name] = true
+        local macro = type(button.name) == "string" and button.name:match("^macro: (.+)$")
+        if macro then usedMacros[macro] = true end
+    end
+    for _, binding in ipairs(snap.bindings or {}) do
+        local command = tostring(binding.command)
+        local macro, spell = command:match("^MACRO (.+)$"), command:match("^SPELL (.+)$")
+        if macro then usedMacros[macro] = true end
+        if spell then pressed[spell] = true end
+    end
+    local viaMacro, idleMacro, off = {}, {}, {}
+    for _, spell in ipairs(snap.spells or {}) do
+        if not pressed[spell] then
+            for _, macro in ipairs(snap.macros or {}) do
+                if MacroCasts(macro.body, spell) then
+                    if usedMacros[macro.name] then viaMacro[spell] = macro.name; break end
+                    idleMacro[spell] = idleMacro[spell] or macro.name
+                end
+            end
+            if viaMacro[spell] then idleMacro[spell] = nil end
+            if not viaMacro[spell] and not idleMacro[spell] then off[#off + 1] = spell end
+        end
+    end
+    return { pressed = pressed, viaMacro = viaMacro, idleMacro = idleMacro, off = off, usedMacros = usedMacros }
+end
+
 -- Spells you know but have on no button and in no macro.
 function ns.SpellsOffBars(snap)
-    local seen = {}
-    for _, button in ipairs(snap.bars or {}) do seen[button.name] = true end
-    local bodies = {}
-    for _, macro in ipairs(snap.macros or {}) do bodies[#bodies + 1] = tostring(macro.body) end
-    local text = table.concat(bodies, "\n")
-    local off = {}
-    for _, spell in ipairs(snap.spells or {}) do
-        if not seen[spell] and not text:find(spell, 1, true) then off[#off + 1] = spell end
-    end
-    return off
+    return ns.SpellPlaces(snap).off
 end
 
 -- The name of a macro that casts `spell` along with other spells (a

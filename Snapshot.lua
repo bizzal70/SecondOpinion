@@ -156,6 +156,40 @@ local function Bars()
     return bars
 end
 
+-- Keys and controller buttons that cast something without an action bar:
+-- a macro, spell or item bound straight to a key, plus what each controller
+-- button does (on the Legion Go most presses are these, not bar buttons).
+local PAD_KEYS = { "PAD1", "PAD2", "PAD3", "PAD4", "PAD5", "PAD6", "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT",
+    "PADLSHOULDER", "PADRSHOULDER", "PADLTRIGGER", "PADRTRIGGER", "PADLSTICK", "PADRSTICK", "PADFORWARD", "PADBACK",
+    "PADPADDLE1", "PADPADDLE2", "PADPADDLE3", "PADPADDLE4" }
+local function Bindings()
+    local list, seen = {}, {}
+    local function Add(key, command)
+        if type(key) ~= "string" or type(command) ~= "string" or command == "" or seen[key] then return end
+        seen[key] = true
+        list[#list + 1] = { key = key, command = command }
+    end
+    if GetNumBindings and GetBinding then
+        for index = 1, GetNumBindings() or 0 do
+            local command, _, key1, key2 = GetBinding(index)
+            if type(command) == "string" and (command:find("^MACRO ") or command:find("^SPELL ") or command:find("^ITEM ")) then
+                Add(key1, command); Add(key2, command)
+            end
+        end
+    end
+    -- Controller buttons, alone and with the usual modifiers, counting an
+    -- addon's override binding (what the button does right now).
+    if GetBindingAction then
+        for _, mod in ipairs({ "", "SHIFT-", "CTRL-", "ALT-" }) do
+            for _, pad in ipairs(PAD_KEYS) do
+                local ok, command = pcall(GetBindingAction, mod .. pad, true)
+                if ok then Add(mod .. pad, command) end
+            end
+        end
+    end
+    return list
+end
+
 local function Macros()
     local list = {}
     for index = 1, 138 do
@@ -195,6 +229,7 @@ function ns.TakeSnapshot()
     snap.spells = ns.Unique(Spellbook())
     snap.bars = ns.Read("action bars", Bars)
     snap.macros = ns.Read("macros", Macros)
+    snap.bindings = ns.Read("key bindings", Bindings)
     ns.Char().snapshot = snap
     return snap
 end
