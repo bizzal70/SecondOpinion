@@ -24,6 +24,17 @@ Pick a period at the top: since your last check-in, this session, or your last 2
 
 Each character has its own file: the report, its fights and **the last 30 days**, one short dated line per day played (level, fights, damage per second, idle, deaths and who killed you, talents, gear). Your AI uses them to see what's getting better and what isn't. The window shows the trend under **Your character > Last 30 days**.
 
+### Coaching between sessions
+
+- **Your plan:** an AI that can write files can leave you a checklist. It writes two files in `World of Warcraft\_forever_\Interface\AddOns\SecondOpinionPlan\`:
+  - `SecondOpinionPlan.toc`: `## Interface: 16001`, `## Title: SecondOpinion Plan`, `## Dependencies: SecondOpinion`, `Plan.lua`
+  - `Plan.lua`: `SecondOpinionPlan = SecondOpinionPlan or {}` then `SecondOpinionPlan["First-Last"] = { written = "...", by = "...", summary = "...", items = { { text = "...", why = "...", talent = "Name", rank = 5 }, ... } }`
+  - Item kinds that tick themselves: `talent`+`rank`, `spell` (on a bar), `macro`+`body` (made with one press), `slot`+`itemLevel`, `level`, `experiment`. Others are ticked by hand.
+  - The report includes these instructions, so your AI can do it. Restart the game the first time; after that a /reload picks up changes.
+- **Experiments:** each check-in, talent change or plan experiment compares the next 15 fights with the 20 before and says whether it helped.
+- **Enemies:** target something that killed you before and SecondOpinion says how, and what to do about it.
+- **Your week, your alts and your best fights:** last week sums up on the first login of a week, each character's report lists your others, and a fight's timeline shows your best one against the same enemy.
+
 The first time after updating to 0.6.0, quit and restart the game once (a /reload isn't enough for a new saved file).
 
 | Command | What it does |

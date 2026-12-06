@@ -83,6 +83,7 @@ function ns.NoteDay(snap, a)
             end
             table.sort(parts)
             day.talents = table.concat(parts, ", ")
+            if ns.NoteTalents then pcall(ns.NoteTalents, day.talents) end
         end
         if type(snap.gear) == "table" then
             local empty, levels, n = 0, 0, 0

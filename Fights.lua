@@ -205,6 +205,7 @@ local function ReadMeter(saved, tries)
     saved.meterBefore = nil
     if saved.died then pcall(ReadRecap, saved) end
     if ns.AddToDay then pcall(ns.AddToDay, saved) end
+    if ns.AfterFightCoach then pcall(ns.AfterFightCoach, saved) end
     if SecondOpinionDB.afterFight then pcall(ns.AfterFightLine, saved) end
     if ns.RefreshWindow then ns.RefreshWindow() end
     -- The snapshot and saved report follow along (at most every 30 s).

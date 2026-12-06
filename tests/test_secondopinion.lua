@@ -640,3 +640,83 @@ do
     ns.CheckIn()
     check(ns.UndoCheckIn() and char.lastAsk == mark, "a check-in can be undone")
 end
+
+-- Coaching (0.7.0): the plan, experiments, enemies, the week, alts, best fights.
+do
+    local char = ns.Char()
+    local clockWas = CLOCK
+    CLOCK = os.time()
+    pcall(ns.TakeSnapshot)
+
+    -- A plan from the player's AI, ticked off by what the game shows.
+    SecondOpinionPlan = { [ns.FolderName()] = { written = "2026-12-07", by = "Claude", summary = "Tighter rotation", items = {
+        { text = "Benediction 5/5", why = "More mana", talent = "Benediction", rank = 5 },
+        { text = "Consecration on a bar", why = "AoE pulls", spell = "Consecration" },
+        { text = "Make the Opener macro", why = "One button", macro = "Opener", body = "/cast Judgement\n/startattack" },
+        { text = "Read the dungeon guide", why = "Deadmines next" },
+        { text = "Reach level 30", level = 30 },
+    } } }
+    local state = ns.PlanState()
+    check(state and #state.items == 5 and state.done == 1, "the plan is read and talents it asks for tick themselves (" .. tostring(state and state.done) .. ")")
+    ns.TogglePlanItem(SecondOpinionPlan[ns.FolderName()].items[4])
+    check(ns.PlanState().done == 2, "a plan item can be ticked by hand")
+    check(ns.MakePlanMacro(SecondOpinionPlan[ns.FolderName()].items[3]), "a plan macro can be made in one press")
+    pcall(ns.TakeSnapshot)
+    check(ns.PlanState().done == 3, "and then it ticks itself")
+    SlashCmdList.SECONDOPINION("")
+    SlashCmdList.SECONDOPINION("")
+    check(AllTexts():find("Your plan (3 of 5 done)", 1, true), "the window shows the plan at the top")
+    local report = ns.BuildReport(char.fights)
+    check(report:find("## The plan they're following (3 of 5 done)", 1, true) and report:find("- [ ] Reach level 30", 1, true), "the report shows the plan's progress")
+    check(report:find("SecondOpinionPlan[\"" .. ns.FolderName() .. "\"]", 1, true), "the report tells a file-writing AI how to write a plan")
+
+    -- Experiments: a check-in starts one; after 15 fights it has a verdict.
+    local count = #(char.experiments or {})
+    ns.CheckIn()
+    local list = char.experiments
+    check(#list == count + 1 and list[#list].kind == "checkin", "a check-in starts an experiment")
+    check(ns.UndoCheckIn() and #list == count, "undoing the check-in takes it back")
+    for _ = 1, 6 do Wait(40); Fight({ idle = 6 }) end
+    ns.StartExperiment("Judgement opener", "plan")
+    for _ = 1, 15 do Wait(40); Fight({}) end
+    local judged
+    for _, x in ipairs(ns.Experiments()) do if x.e.label == "Judgement opener" then judged = x.e end end
+    check(judged and judged.verdict and judged.verdict:find("idle", 1, true), "after 15 fights the experiment has a verdict: " .. tostring(judged and judged.verdict))
+    local titles = {}
+    for _, f in ipairs(ns.Analyze("recent").findings) do titles[#titles + 1] = f.title end
+    check(table.concat(titles, " | "):find("Did it help? Judgement opener", 1, true), "the verdict is a finding")
+    ns.NoteTalents("Holy 1, Retribution 14")
+    ns.NoteTalents("Retribution 15")
+    check(char.experiments[#char.experiments].kind == "talents", "a talent change starts an experiment by itself")
+
+    -- Enemies: a death is remembered, and targeting the killer again warns.
+    Wait(40); Fight({ die = true })
+    local foe = char.foes and char.foes["Riverpaw Mystic"]
+    check(foe and foe.deaths >= 1 and foe.spells["Fire Bolt"], "the enemy that killed you is remembered with its spell")
+    local printed = #PRINTED
+    TARGET = "Riverpaw Mystic"
+    Fire("PLAYER_TARGET_CHANGED")
+    check(table.concat(PRINTED, " ", printed + 1):find("Riverpaw Mystic killed you", 1, true), "targeting it again says how it killed you")
+    printed = #PRINTED
+    Fire("PLAYER_TARGET_CHANGED")
+    check(#PRINTED == printed, "only once in a while, not on every target")
+    TARGET = "Defias Pillager"
+
+    -- Best fights: a fight shows the best one against the same enemy.
+    local f = char.fights[#char.fights - 1]
+    local best = ns.BestFor(f) or ns.BestFor(char.fights[#char.fights - 2])
+    check(best and best.dps > 0 and #best.casts > 0, "the best fight against an enemy is kept for the timeline")
+
+    -- The week and the other characters.
+    local week = ns.WeekLines()
+    check(week and table.concat(week, " "):find("fights", 1, true), "the last 7 days sum up: " .. table.concat(week or {}, " "))
+    SecondOpinionDB.alts = SecondOpinionDB.alts or {}
+    SecondOpinionDB.alts["Shanbiz-Grimbane"] = { class = "Mage", level = 18, updated = "2026-12-05", fights = 30, dps = 22, idle = 31, deaths = 0.7 }
+    ns.NoteAlt(char.snapshot)
+    check(SecondOpinionDB.alts[ns.FolderName()] and SecondOpinionDB.alts[ns.FolderName()].level == 24, "each character leaves a summary for the others")
+    report = ns.BuildReport(char.fights)
+    check(report:find("## Their other characters", 1, true) and report:find("Shanbiz-Grimbane", 1, true) and not report:find("- " .. ns.FolderName() .. " (updated", 1, true), "the report lists the other characters, not this one")
+    check(report:find("## Experiments", 1, true) and report:find("## Enemies that killed them", 1, true) and report:find("## Last 7 days", 1, true), "the report has experiments, enemies and the week")
+    SecondOpinionPlan = nil
+    CLOCK = clockWas
+end

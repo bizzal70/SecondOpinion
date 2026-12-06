@@ -164,6 +164,7 @@ frame:SetScript("OnEvent", function(self, event, arg)
         char.playedAt = now
         ns.session = char.sessions
         ns.FightsStart()
+        if ns.FoeWatchStart then ns.FoeWatchStart() end
         if C_Timer then
             C_Timer.After(3, function() pcall(ns.TakeSnapshot); pcall(ns.WriteReport) end)
         end
@@ -172,6 +173,7 @@ frame:SetScript("OnEvent", function(self, event, arg)
         end
         if ns.UpdateMinimapButton then ns.UpdateMinimapButton() end
         pcall(SaveNotice)
+        if C_Timer and ns.WeeklyNotice then C_Timer.After(6, function() pcall(ns.WeeklyNotice) end) end
         if not SecondOpinionDB.greeted then
             SecondOpinionDB.greeted = true
             ns.Print("recording your fights. Click the spyglass by the minimap to see how you're doing.")

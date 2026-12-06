@@ -515,11 +515,24 @@ function ns.Analyze(period)
 
     -- Leveling pace, when SessionRecap is running.
     if ns.PaceFindings then pcall(ns.PaceFindings, Add) end
+    -- "Did it help?": experiments judged in the last week.
+    local okExp, experiments = pcall(ns.Experiments or function() return {} end)
+    local weekAgo = date("%Y-%m-%d", math.max(86400, (time and time() or 0) - 7 * 86400)) or ""
+    for _, x in ipairs(okExp and experiments or {}) do
+        local e = x.e
+        if e.verdict and (e.judged or "") >= weekAgo then
+            Add(e.mood == "better" and "good" or e.mood == "worse" and "fix" or "worth", "Experiments", "Did it help? " .. e.label,
+                ("SecondOpinion compared the %d fights after it with the 20 before. %s"):format(ns.EXPERIMENT_FIGHTS, e.verdict),
+                e.mood == "worse" and "Think about going back to what you had, or ask your AI why it didn't work."
+                    or e.mood == "better" and "Keep it. Check in again after your next change."
+                    or "Neither better nor worse: keep it if you like it, or try something else.")
+        end
+    end
 
     -- Fix first, then worth doing, then going well; within each, the most
     -- telling area first, then the order found.
     local order = { fix = 1, worth = 2, good = 3 }
-    local areas = { Survival = 1, Talents = 2, Rotation = 3, Damage = 4, Gear = 5, Bars = 6, Pace = 7 }
+    local areas = { Experiments = 0, Survival = 1, Talents = 2, Rotation = 3, Damage = 4, Gear = 5, Bars = 6, Pace = 7 }
     table.sort(out.findings, function(x, y)
         if order[x.level] ~= order[y.level] then return order[x.level] < order[y.level] end
         local ax, ay = areas[x.area] or 9, areas[y.area] or 9
@@ -579,6 +592,11 @@ function ns.CheckIn()
     char.undoAsk = { char.lastAsk, char.lastAskTime }
     char.lastAsk = last and last.id or char.lastAsk or 0
     char.lastAskTime = date("%H:%M %d %b")
+    -- Did what you changed help? The fights from here answer it.
+    if ns.StartExperiment then
+        ns.StartExperiment("Your changes at the check-in of " .. char.lastAskTime, "checkin")
+        char.undoAsk[3] = true
+    end
     -- The number on the minimap button starts again from 0.
     if ns.UpdateMinimapButton then pcall(ns.UpdateMinimapButton) end
 end
@@ -587,6 +605,8 @@ function ns.UndoCheckIn()
     local char = ns.Char()
     if type(char.undoAsk) ~= "table" then return false end
     char.lastAsk, char.lastAskTime = char.undoAsk[1], char.undoAsk[2]
+    local list = char.experiments
+    if char.undoAsk[3] and list and list[#list] and list[#list].kind == "checkin" then table.remove(list) end
     char.undoAsk = nil
     if ns.UpdateMinimapButton then pcall(ns.UpdateMinimapButton) end
     return true

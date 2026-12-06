@@ -1,5 +1,16 @@
 # SecondOpinion
 
+## 0.7.0
+
+SecondOpinion now coaches across sessions:
+
+- **Your AI's plan, in the game.** An AI that can write files can leave you a plan (3-7 steps). It shows at the top of the window as **Your plan**, and ticks itself off as you do things: a talent taken, a spell put on a bar, a macro made, gear worn, a level reached. A macro in the plan can be made with one press. Other steps you tick yourself. The report tells your AI how to write one (see README).
+- **Experiments: did it help?** Every check-in, every talent change, and any experiment in your plan compares the 15 fights after it with the 20 before. Then it gives a verdict (damage, idle, deaths), shown as a finding and under Your character > Experiments.
+- **Enemies that killed you.** SecondOpinion remembers who killed you and with what. When you target one again, a line in chat says how it went and what to do (move out of it, interrupt it, start at full health). Turn it off in Options.
+- **Your week.** On the first login of a week, last week in a line: fights, damage against the week before, your best day and the thing to focus on. Also under Your character > Last 7 days.
+- **Your other characters.** Each character leaves a short summary, so a report can list your others and your AI can spot habits they share.
+- **Your best fight, as a ghost.** A fight's timeline shows your best fight against the same enemy underneath, so you can see where the gaps differ.
+
 ## 0.6.0
 
 **Restart the game once after updating** (quit and start it again; a /reload isn't enough): each character now has its own saved file.

@@ -23,7 +23,9 @@ Please write your assessment in plain words for a player who may be new:
 5. **Survival:** their deaths and low-health moments.
 6. **Action bars and macros:** spells they know but don't have on a bar, and macros that would help.
 7. **DPS:** where their damage comes from and what would raise it.
-8. **Trends:** from "Last 30 days", what is getting better or worse, and whether earlier changes (talents, gear, bars) helped.
+8. **Trends:** from "Last 30 days", what is getting better or worse, and whether earlier changes (talents, gear, bars) helped. Explain the "Experiments" verdicts in plain words.
+9. **Their plan, enemies and alts:** if they follow a plan, what's done and what's next; how to beat the enemies that keep killing them; habits their other characters share.
+10. **A plan:** end with 3-7 concrete steps. If you can write files and they want it, write it as a plan file the game shows (see "Writing a plan the game can show" at the end).
 
 "How am I doing?" is the addon's own automatic read of the same data: agree or disagree with it. Stat priorities with caps (hit, defense, weapon skill) are level-60 targets: for a lower-level character, read them as which stats to prefer, not numbers to reach.
 
@@ -312,6 +314,10 @@ function ns.BuildReport(fights, top)
             lines[#lines + 1] = ""
         end
     end
+    if ns.CoachPart then
+        local ok, part = pcall(ns.CoachPart)
+        for _, line in ipairs(ok and part or {}) do lines[#lines + 1] = line end
+    end
     if char.snapshot then CharacterPart(lines, char.snapshot) end
     if ns.CraftedPart then
         local okCheck, check = pcall(ns.BuildCheck)
@@ -331,6 +337,7 @@ function ns.BuildReport(fights, top)
     lines[#lines + 1] = ""
     FightsPart(lines, fights or char.fights or {})
     ProbePart(lines)
+    if ns.PLAN_FORMAT then lines[#lines + 1] = (ns.PLAN_FORMAT:gsub("%%s", ns.FolderName())) end
     return table.concat(lines, "\n")
 end
 
@@ -341,6 +348,7 @@ function ns.WriteReport()
     local char = ns.Char()
     if okA then
         pcall(ns.NoteDay, char.snapshot, a)
+        if ns.NoteAlt then pcall(ns.NoteAlt, char.snapshot) end
         -- Just checked in, nothing fought since: the report asked for stays.
         local saved = type(SecondOpinionReport) == "table" and SecondOpinionReport
         if #a.fights == 0 and saved and (saved.fights or 0) > 0 then return nil end

@@ -23,7 +23,10 @@ local AREA_ICON = {
     Gear = "Interface\\Icons\\INV_Chest_Plate01",
     Bars = "Interface\\Icons\\INV_Misc_Note_01",
     Pace = "Interface\\Icons\\INV_Misc_Map_01",
+    Experiments = "Interface\\Icons\\INV_Misc_Gear_01",
 }
+local PLAN_DONE = "Interface\\RaidFrame\\ReadyCheck-Ready"
+local PLAN_TODO = "Interface\\RaidFrame\\ReadyCheck-Waiting"
 local FIGHT_ICON = "Interface\\Icons\\INV_Sword_04"
 local DEATH_ICON = "Interface\\Icons\\Ability_Rogue_FeignDeath"
 
@@ -72,6 +75,14 @@ local function MakeDetails(parent)
     line.marks, line.gaps = {}, {}
     panel.line = line
     panel.lineEnds = L.Text(panel, "GameFontDisableSmall", "RIGHT")
+    -- Your best fight against the same enemy, on its own timeline below.
+    panel.ghostHead = L.Text(panel, "GameFontNormalSmall")
+    local ghost = CreateFrame("Frame", nil, panel)
+    ghost:SetHeight(16)
+    L.Fill(ghost, 1, 1, 1, 0.06)
+    ghost.marks, ghost.gaps = {}, {}
+    panel.ghost = ghost
+    panel.ghostEnds = L.Text(panel, "GameFontDisableSmall", "RIGHT")
     panel.barsHead = L.Text(panel, "GameFontNormalSmall")
     panel.bars = {}
     for index = 1, 5 do
@@ -97,8 +108,9 @@ local function MakeDetails(parent)
     return outer
 end
 
-local function Timeline(panel, f, width)
-    local line = panel.line
+local function Timeline(panel, f, width, line, ends)
+    line = line or panel.line
+    ends = ends or panel.lineEnds
     for _, t in ipairs(line.marks) do t:Hide() end
     for _, t in ipairs(line.gaps) do t:Hide() end
     local duration = math.max(f.duration or 0, 1)
@@ -137,7 +149,8 @@ local function Timeline(panel, f, width)
         mark:Show()
     end
     if not f.died and duration - previous > 1.5 then gaps = gaps + 1; Gap(gaps, previous + 1.5, duration) end
-    panel.lineEnds:SetText(("0s to %ss"):format(ns.Fmt(f.duration)))
+    for index = #(f.casts or {}) + 1, #line.marks do line.marks[index]:Hide() end
+    ends:SetText(("0s to %ss"):format(ns.Fmt(f.duration)))
 end
 
 -- bars: { { name, amount } }, total.
@@ -197,12 +210,25 @@ local function ShowInfo(info)
     else
         panel.lineHead:Hide(); panel.line:Hide(); panel.lineEnds:Hide()
     end
+    local ghost = info.ghost
+    if ghost and #(ghost.casts or {}) > 0 and panel.line:IsShown() then
+        Put(panel.ghostHead, info.ghostHead or "Your best fight like it", 18)
+        Timeline(panel, ghost, width, panel.ghost, panel.ghostEnds)
+        panel.ghost:SetWidth(width)
+        panel.ghost:Show()
+        chain[#chain + 1] = { panel.ghost, 4 }
+        panel.ghostEnds:ClearAllPoints()
+        panel.ghostEnds:SetPoint("TOPRIGHT", panel.ghost, "BOTTOMRIGHT", 0, -2)
+        panel.ghostEnds:Show()
+    else
+        panel.ghostHead:Hide(); panel.ghost:Hide(); panel.ghostEnds:Hide()
+    end
     local bars, total = info.bars, info.total
     if not bars and info.fight and info.fight.meter and info.fight.meter.DamageDone then
         bars, total = SpellBars(info.fight.meter.DamageDone.spells)
     end
     if bars and #bars > 0 then
-        Put(panel.barsHead, info.barsHead or "Where the damage came from", panel.line:IsShown() and 18 or 12)
+        Put(panel.barsHead, info.barsHead or "Where the damage came from", (panel.line:IsShown() or panel.ghost:IsShown()) and 18 or 12)
         Bars(panel, bars, total)
         for _, bar in ipairs(panel.bars) do
             if bar:IsShown() then bar:SetWidth(width); chain[#chain + 1] = { bar, 3 } end
@@ -222,6 +248,7 @@ local function ShowInfo(info)
         previous = region
     end
     if panel.lineEnds:IsShown() then height = height + 14 end
+    if panel.ghostEnds:IsShown() then height = height + 14 end
     panel:SetHeight(height + 16)
     if details.scroll then details.scroll:SetVerticalScroll(0) end
 end
@@ -259,7 +286,11 @@ local function FightInfo(f)
         end
         recap = table.concat(hits, "\n")
     end
+    local best, kind = nil, nil
+    if ns.BestFor then best, kind = ns.BestFor(f) end
     return {
+        ghost = best,
+        ghostHead = best and ("Your best against %s: %s damage a second, %s (idle %ss)"):format(kind, ns.Fmt(best.dps), tostring(best.date):sub(1, 10), ns.Fmt(best.idle)) or nil,
         title = FightTitle(f),
         sub = tostring(f.date) .. " · " .. tostring(f.zone) .. " · level " .. tostring(f.level),
         saw = table.concat(parts, " "), sawHead = "The fight",
@@ -338,6 +369,27 @@ local function CharacterRows(a)
             desc = state == "no session yet" and "starting" or "needs SessionRecap", status = "",
             info = { title = "Leveling pace", saw = how, sawHead = "How to see it" } }
     end
+    -- Experiments: did a change help?
+    local okExp, experiments = pcall(ns.Experiments or function() return {} end)
+    if okExp and #experiments > 0 then
+        local waiting, saw = 0, {}
+        for i = #experiments, 1, -1 do
+            local x = experiments[i]
+            if not x.e.verdict then waiting = waiting + 1 end
+            saw[#saw + 1] = x.e.label .. "\n|cffaaaaaa" .. (x.e.verdict or ("Waiting: " .. x.count .. " of " .. ns.EXPERIMENT_FIGHTS .. " fights so far.")) .. "|r"
+        end
+        rows[#rows + 1] = { kind = "char", icon = AREA_ICON.Experiments, title = "Experiments",
+            desc = waiting > 0 and (waiting .. " waiting for fights") or "all judged", status = #experiments .. "",
+            info = { title = "Experiments", sub = "Each check-in, talent change or plan experiment: the " .. ns.EXPERIMENT_FIGHTS .. " fights after it against the 20 before.",
+                saw = table.concat(saw, "\n\n"), sawHead = "Newest first" } }
+    end
+    -- The last 7 days.
+    local week = ns.WeekLines and ns.WeekLines()
+    if week then
+        rows[#rows + 1] = { kind = "char", icon = "Interface\\Icons\\INV_Misc_PocketWatch_02", title = "Last 7 days",
+            desc = week[1], status = "",
+            info = { title = "Last 7 days", sub = "Against the 7 days before", saw = table.concat(week, "\n"), sawHead = "Your week" } }
+    end
     -- The last 30 days.
     local days = ns.HistoryLines and ns.HistoryLines(10) or {}
     if #days > 0 then
@@ -372,6 +424,15 @@ local function InfoFor(item)
             saw = f.saw, todo = f.todo, fight = f.fight, colour = LEVEL_COLOUR[f.level] }
     elseif item.kind == "fight" then
         return FightInfo(item.fight)
+    elseif item.kind == "plan" then
+        local it = item.entry.item
+        local how
+        if item.entry.done then how = "Done."
+        elseif it.macro and it.body then how = "The macro:\n" .. it.body .. "\n\nPress again (A on a controller) to make it as a character macro, then put it on a bar."
+        elseif item.entry.auto then how = "SecondOpinion ticks this by itself when it sees it done."
+        else how = "Press again (A on a controller) to tick it when it's done." end
+        return { title = it.text, sub = "Your plan" .. (item.plan.by and (" · from " .. tostring(item.plan.by)) or ""),
+            saw = it.why, sawHead = "Why", todo = how, todoHead = "How", colour = item.entry.done and L.GREEN or nil }
     elseif item.kind == "start" then
         return { title = "Getting started", saw = "SecondOpinion records every fight by itself: what you cast and when, what failed and why, the game's damage meter, and any death.",
             todo = "Fight a few enemies, then come back here. Ask my AI turns it all into a report for Claude, ChatGPT or any AI chat." }
@@ -383,7 +444,15 @@ local function Fill(row, item)
     row.add:Hide()
     row.tag:SetText("")
     row.icon:SetDesaturated(false)
-    if item.kind == "finding" then
+    if item.kind == "plan" then
+        local entry = item.entry
+        row.icon:SetTexture(entry.done and PLAN_DONE or PLAN_TODO)
+        row.name:SetText(entry.item.text)
+        if entry.done then row.name:SetTextColor(L.GREEN[1], L.GREEN[2], L.GREEN[3]) else row.name:SetTextColor(1, 1, 1) end
+        row.desc:SetText(entry.done and "done" or (entry.item.macro and entry.item.body) and "press again to make the macro"
+            or entry.auto and "ticks itself" or "press again to tick")
+        row.status:SetText("")
+    elseif item.kind == "finding" then
         local f = item.finding
         row.icon:SetTexture(AREA_ICON[f.area] or ns.ICON)
         row.name:SetText(f.title)
@@ -416,13 +485,28 @@ local function ShowDetails()
     ShowInfo(InfoFor(item))
 end
 
+local Refresh
 local function Choose(item)
+    -- A plan item pressed a second time: tick it, or make its macro.
+    if item and item.kind == "plan" and chosen and chosen.key == item.key and not item.entry.done then
+        local it = item.entry.item
+        if it.macro and it.body then
+            local ok, why = ns.MakePlanMacro(it)
+            L.SetNotice(window, ok and ("Made the macro " .. it.macro .. ": open your macros (/macro) to put it on a bar.") or ("Couldn't make it: " .. tostring(why)), nil, nil, false)
+            if C_Timer then C_Timer.After(5, function() if window:IsShown() then L.SetNotice(window, nil) end end) end
+        elseif not item.entry.auto then
+            ns.TogglePlanItem(it)
+        end
+        pcall(ns.TakeSnapshot)
+        Refresh()
+        return
+    end
     chosen = item
     list:Mark(item)
     ShowDetails()
 end
 
-local function Refresh()
+function Refresh()
     if not window then return end
     local okSnap = pcall(ns.TakeSnapshot)
     analysis = ns.Analyze(Period())
@@ -444,6 +528,12 @@ local function Refresh()
     end
     local groups = { fix = {}, worth = {}, good = {} }
     for _, f in ipairs(a.findings) do table.insert(groups[f.level], { kind = "finding", finding = f, key = "f:" .. f.title }) end
+    local okPlan, plan = pcall(ns.PlanState or function() end)
+    if okPlan and plan and #plan.items > 0 then
+        local items = {}
+        for _, entry in ipairs(plan.items) do items[#items + 1] = { kind = "plan", entry = entry, plan = plan.plan, key = "plan:" .. entry.item.text } end
+        Section(("Your plan (%d of %d done)"):format(plan.done, #plan.items), items)
+    end
     if #a.fights == 0 and #a.findings == 0 then Section("Getting started", { { kind = "start", key = "start" } }) end
     Section("Fix first", groups.fix)
     Section("Worth doing", groups.worth)
@@ -588,6 +678,10 @@ local function BuildOptions()
         SecondOpinionDB.afterFight = not SecondOpinionDB.afterFight
         ticks.after:SetTicked(SecondOpinionDB.afterFight)
     end))
+    Add("foes", L.Tick(options, "Warn me about enemies that killed me", "When you target one, a line in chat says what killed you and how to handle it.", function()
+        SecondOpinionDB.foeWarnings = SecondOpinionDB.foeWarnings == false
+        ticks.foes:SetTicked(SecondOpinionDB.foeWarnings ~= false)
+    end))
     Add("big", L.Tick(options, "Bigger window", "Everything a size up: easier to read on a handheld.", function()
         SecondOpinionDB.big = not SecondOpinionDB.big
         ticks.big:SetTicked(SecondOpinionDB.big)
@@ -597,6 +691,7 @@ local function BuildOptions()
         ticks.button:SetTicked(SecondOpinionDB.minimapButton ~= false)
         ticks.after:SetTicked(SecondOpinionDB.afterFight)
         ticks.big:SetTicked(SecondOpinionDB.big)
+        ticks.foes:SetTicked(SecondOpinionDB.foeWarnings ~= false)
     end)
 end
 
