@@ -40,10 +40,23 @@ local function Period() return DB().period or "checkin" end
 ---------------------------------------------------------------------------
 
 local function MakeDetails(parent)
-    local panel = CreateFrame("Frame", nil, parent)
-    if panel.SetClipsChildren then panel:SetClipsChildren(true) end
-    L.Fill(panel, 0.085, 0.08, 0.08, 0.95)
-    L.Outline(panel, 0.3)
+    local outer = CreateFrame("Frame", nil, parent)
+    if outer.SetClipsChildren then outer:SetClipsChildren(true) end
+    L.Fill(outer, 0.085, 0.08, 0.08, 0.95)
+    L.Outline(outer, 0.3)
+    -- Long details (a death recap, a timeline and the damage bars) scroll.
+    local scroll = CreateFrame("ScrollFrame", nil, outer)
+    scroll:SetPoint("TOPLEFT", 0, -1)
+    scroll:SetPoint("BOTTOMRIGHT", 0, 1)
+    local panel = CreateFrame("Frame", nil, scroll)
+    panel:SetSize(DETAIL_WIDTH, 10)
+    scroll:SetScrollChild(panel)
+    outer.content, outer.scroll = panel, scroll
+    if outer.EnableMouseWheel then outer:EnableMouseWheel(true) end
+    outer:SetScript("OnMouseWheel", function(_, delta)
+        local most = math.max(0, panel:GetHeight() - scroll:GetHeight())
+        scroll:SetVerticalScroll(math.max(0, math.min(most, scroll:GetVerticalScroll() - delta * 40)))
+    end)
     panel.title = L.Text(panel, "GameFontNormalLarge", "LEFT", true)
     panel.sub = L.Text(panel, "GameFontHighlightSmall", "LEFT", true)
     panel.sub:SetTextColor(0.7, 0.7, 0.7)
@@ -81,7 +94,7 @@ local function MakeDetails(parent)
         bar.pct:SetWidth(36)
         panel.bars[index] = bar
     end
-    return panel
+    return outer
 end
 
 local function Timeline(panel, f, width)
@@ -102,11 +115,16 @@ local function Timeline(panel, f, width)
         gap:SetSize(math.max(1, X(to) - X(from)), 10)
         gap:Show()
     end
+    -- Busy from a cast's start (cast times) to its end (channels); Auto
+    -- Shot and wand shots fire by themselves and don't fill gaps.
     local previous, gaps = 0, 0
     for index, cast in ipairs(f.casts or {}) do
         local at = math.max(cast.t or 0, 0)
-        if at - previous > 1.5 then gaps = gaps + 1; Gap(gaps, previous + 1.5, at) end
-        previous = at
+        if not cast.auto then
+            local from = math.max(cast.from or at, 0)
+            if from - previous > 1.5 then gaps = gaps + 1; Gap(gaps, previous + 1.5, from) end
+            previous = math.max(previous, cast.to or at)
+        end
         local mark = line.marks[index]
         if not mark then
             mark = line:CreateTexture(nil, "OVERLAY")
@@ -149,7 +167,7 @@ end
 
 -- info: title, sub, saw, sawHead, todo, todoHead, colour, fight, bars, total, barsHead
 local function ShowInfo(info)
-    local panel = details
+    local panel = details.content or details
     local width = DETAIL_WIDTH - 24
     local chain = {}
     local function Put(region, text, gap)
@@ -194,13 +212,18 @@ local function ShowInfo(info)
         for _, bar in ipairs(panel.bars) do bar:Hide() end
     end
     local previous
+    local height = 12
     for _, link in ipairs(chain) do
         local region, gap = link[1], link[2]
         region:ClearAllPoints()
-        if previous then region:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -gap)
+        if previous then region:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -gap); height = height + gap
         else region:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -12) end
+        height = height + ((region.GetStringHeight and tonumber((region:GetStringHeight()))) or region:GetHeight() or 0)
         previous = region
     end
+    if panel.lineEnds:IsShown() then height = height + 14 end
+    panel:SetHeight(height + 16)
+    if details.scroll then details.scroll:SetVerticalScroll(0) end
 end
 
 ---------------------------------------------------------------------------
@@ -232,7 +255,7 @@ local function FightInfo(f)
         local hits = {}
         for _, hit in ipairs(f.recap) do
             hits[#hits + 1] = ("%ss before: %s%s, %s"):format(ns.Fmt(hit.before), tostring(hit.spell or "a hit"),
-                hit.from and (" from " .. hit.from) or "", ns.Fmt(hit.amount))
+                (type(hit.from) == "string" and hit.from ~= "") and (" from " .. hit.from) or "", ns.Fmt(hit.amount))
         end
         recap = table.concat(hits, "\n")
     end
@@ -275,8 +298,10 @@ local function CharacterRows(a)
     -- Gear.
     local levels, count, empty = 0, 0, {}
     local lines = {}
+    local level = tonumber(snap.level) or 1
     for _, item in ipairs(snap.gear or {}) do
-        if item.empty then empty[#empty + 1] = item.slot
+        if item.empty then
+            if not (ns.SKIP_EMPTY or {})[item.slot] and level >= ((ns.LATER_SLOTS or {})[item.slot] or 0) then empty[#empty + 1] = item.slot end
         else
             if type(item.level) == "number" then levels = levels + item.level; count = count + 1 end
             lines[#lines + 1] = item.slot .. ": " .. tostring(item.name) .. " (" .. tostring(item.level or "?") .. ")"
@@ -312,6 +337,19 @@ local function CharacterRows(a)
         rows[#rows + 1] = { kind = "char", icon = AREA_ICON.Pace, title = "Leveling pace",
             desc = state == "no session yet" and "starting" or "needs SessionRecap", status = "",
             info = { title = "Leveling pace", saw = how, sawHead = "How to see it" } }
+    end
+    -- The last 30 days.
+    local days = ns.HistoryLines and ns.HistoryLines(10) or {}
+    if #days > 0 then
+        local trend, t = ns.TrendLines()
+        local saw = {}
+        for _, line in ipairs(days) do saw[#saw + 1] = (line:gsub("^%- ", "")) end
+        rows[#rows + 1] = { kind = "char", icon = "Interface\\Icons\\INV_Misc_Book_11", title = "Last 30 days",
+            desc = #ns.Days() .. " day" .. (#ns.Days() == 1 and "" or "s") .. " played",
+            status = t and t.dpsBefore and t.dpsAfter and (t.dpsAfter >= t.dpsBefore and "|cff66dd66damage up|r" or "|cffff7766damage down|r") or "",
+            info = { title = "Last 30 days", sub = "One line per day you played (newest first). Your AI gets all of it.",
+                saw = #trend > 0 and table.concat(trend, "\n") or "Trends show after 3 days with a few fights each.", sawHead = "The trend",
+                todo = table.concat(saw, "\n\n"), todoHead = "Day by day" } }
     end
     -- Damage mix for the period.
     local bars, total = {}, 0
@@ -430,7 +468,7 @@ local function Refresh()
     local chips = {
         { "fights", now.all, L.BLUE },
         { "per second" .. change, now.dps and ns.Fmt(now.dps) or "-", L.GOLD },
-        { "idle", now.fights > 0 and (now.idlePct .. "%") or "-", now.idlePct >= 25 and RED or L.GREEN },
+        { "idle", now.fights > 0 and (now.idlePct .. "%") or "-", now.idlePct >= 25 and RED or now.idlePct >= 15 and L.GOLD or L.GREEN },
         { "deaths", now.deaths, now.deaths > 0 and RED or L.GREY },
     }
     if a.check then chips[#chips + 1] = { "talent build", a.check.match .. "%", a.check.match >= 80 and L.GREEN or L.GOLD } end
@@ -491,29 +529,43 @@ local function BuildAsk()
         if user then self:SetText(askCover.text or ""); self:HighlightText() end
     end)
     scroll:SetScrollChild(askBox)
-    local select = L.Button(askCover, "Select all", function() askBox:SetFocus(); askBox:HighlightText() end, nil, 110, 30)
-    select:SetPoint("BOTTOMLEFT", 16, 14)
-    -- Addons can only write files when the UI reloads or the player logs out.
-    local save = L.Button(askCover, "Save the file", function() if ReloadUI then ReloadUI() end end, nil, 130, 30)
-    save:SetPoint("LEFT", select, "RIGHT", 10, 0)
+    -- The text box is for the mouse: the controller's cursor passes it by
+    -- (it would pop up the on-screen keyboard).
+    askBox.padSkip = true
+    -- Addons can only write files when the UI reloads or the player logs
+    -- out. After the reload SecondOpinion says whether it worked.
+    local save = L.Button(askCover, "Save the file", function()
+        SecondOpinionDB.savePending = time and time() or 0
+        if ReloadUI then ReloadUI() end
+    end, "go", 140, 30)
+    save:SetPoint("BOTTOMLEFT", 16, 14)
     askCover.save = save
+    -- Y presses it while this page shows (ahead of Ask my AI underneath).
+    if ns.DPad then ns.DPad.Go(save, 0) end
+    local select = L.Button(askCover, "Select all", function() askBox:SetFocus(); askBox:HighlightText() end, nil, 110, 30)
+    select:SetPoint("LEFT", save, "RIGHT", 10, 0)
 end
 
 local function OpenAsk()
     if not askCover then BuildAsk() end
     local a = analysis or ns.Analyze(Period())
+    pcall(ns.NoteDay, ns.Char().snapshot, a)
     local text = ns.BuildReport(a.fights, ns.FindingsText(a))
-    -- The saved file holds what was asked for, too.
-    SecondOpinionDB.report, SecondOpinionDB.reportPeriod = text, Period()
-    ns.SaveReportFile(text)
+    -- The saved file holds what was asked for.
+    SecondOpinionDB.reportPeriod = Period()
+    ns.SaveReportFile(text, #a.fights)
     askCover.text = text
     askBox:SetText(text)
-    askCover.intro:SetText(("Your report is ready for your AI. It covers %s: %d fights, your talents, gear, bars and macros.\n1. Press |cffffd100Save the file|r below (it reloads your UI; logging out saves it too).\n2. Tell Claude, ChatGPT or any AI program on this computer: |cffffffff\"Read %s and coach me.\"|r\n|cffaaaaaaOr copy the text below instead (on a PC it's selected: press Ctrl+C).|r"):format(
-        (a.label or ""):lower(), #a.fights, ns.ReportFilePath()))
+    local detail = #a.fights > 15 and (", the newest 15 in detail") or ""
+    askCover.intro:SetText(("Your report is ready: %s (%d fight%s%s), your last 30 days, talents, gear, bars and macros.\n1. Press |cffffd100Save the file|r (your UI reloads to write it; logging out writes it too).\n2. Tell an AI that can read files on this computer (Claude's desktop app, for one): |cffffffff\"Read %s and coach me.\"|r In a web chat, upload that file.\n|cffaaaaaaOr copy the text below.|r"):format(
+        (a.label or ""):lower(), #a.fights, #a.fights == 1 and "" or "s", detail, ns.ReportFilePath()))
     if options then options:Hide() end
     askCover:Show()
-    askBox:SetFocus()
-    askBox:HighlightText()
+    -- On a controller the box isn't focused: it would bring up the keyboard.
+    if not (ns.DPad and ns.DPad.PadUI and ns.DPad.PadUI()) then
+        askBox:SetFocus()
+        askBox:HighlightText()
+    end
 end
 ns.OpenAsk = OpenAsk
 
@@ -536,9 +588,15 @@ local function BuildOptions()
         SecondOpinionDB.afterFight = not SecondOpinionDB.afterFight
         ticks.after:SetTicked(SecondOpinionDB.afterFight)
     end))
+    Add("big", L.Tick(options, "Bigger window", "Everything a size up: easier to read on a handheld.", function()
+        SecondOpinionDB.big = not SecondOpinionDB.big
+        ticks.big:SetTicked(SecondOpinionDB.big)
+        window:SetScale(SecondOpinionDB.big and 1.2 or 1)
+    end))
     options:SetScript("OnShow", function()
         ticks.button:SetTicked(SecondOpinionDB.minimapButton ~= false)
         ticks.after:SetTicked(SecondOpinionDB.afterFight)
+        ticks.big:SetTicked(SecondOpinionDB.big)
     end)
 end
 
@@ -553,6 +611,13 @@ local function Create()
         if options then options:Hide() end
     end)
     if ns.CloseWithPadB then ns.CloseWithPadB(window, addonName .. "Window") end
+    if SecondOpinionDB.big then window:SetScale(1.2) end
+    -- B (and Escape's close handler) leaves a page over the window first.
+    window.padBack = function()
+        if askCover and askCover:IsShown() then askCover:Hide(); return true end
+        if options and options:IsShown() then options:Hide(); return true end
+        return false
+    end
 
     local optionsButton = L.Button(window.head, "Options", function()
         if askCover then askCover:Hide() end
@@ -590,16 +655,40 @@ local function Create()
     askButton = L.Button(window.foot, "Ask my AI", OpenAsk, "go", 130, 34)
     askButton:SetPoint("LEFT", L.PAD, 0)
     if ns.DPad then ns.DPad.Go(askButton) end
+    -- Check in: start counting fresh from now. Pressed again within a
+    -- minute (it says "Undo check-in" then), it puts the old mark back.
+    local undoUntil = 0
     checkButton = L.Button(window.foot, "Check in now", function()
-        ns.CheckIn()
+        local now = GetTime and GetTime() or 0
+        if now < undoUntil and ns.UndoCheckIn() then
+            undoUntil = 0
+            checkButton:SetText("Check in now")
+            L.SetNotice(window, "Check-in undone: Since check-in counts from your earlier mark again.", nil, nil, false)
+        else
+            ns.CheckIn()
+            undoUntil = now + 60
+            checkButton:SetText("Undo check-in")
+            L.SetNotice(window, "Checked in: Since check-in counts from here. Play a while, then come back.", nil, nil, false)
+            C_Timer.After(60, function()
+                if (GetTime and GetTime() or 0) >= undoUntil then checkButton:SetText("Check in now") end
+            end)
+        end
         SecondOpinionDB.period = "checkin"
         chosen = nil
-        Refresh()
-        L.SetNotice(window, "Checked in. Since check-in now counts from here: play a while, then come back.", nil, nil, false)
         Refresh()
         C_Timer.After(5, function() if window:IsShown() then L.SetNotice(window, nil); Refresh() end end)
     end, nil, 130, 34)
     checkButton:SetPoint("LEFT", askButton, "RIGHT", L.GAP, 0)
+    if checkButton.HookScript then
+        checkButton:HookScript("OnEnter", function(self)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText("Check in now")
+            GameTooltip:AddLine("Start counting fresh: Since check-in then shows only the fights from now on. Do it after you've read the advice and changed something, to see if it helped.", 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        checkButton:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    end
     window.foot.hint:SetWidth(300)
     BuildOptions()
 end

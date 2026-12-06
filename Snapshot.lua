@@ -194,7 +194,7 @@ local function Macros()
     local list = {}
     for index = 1, 138 do
         local name, _, body = GetMacroInfo(index)
-        if name then list[#list + 1] = { name = name, body = body } end
+        if name then list[#list + 1] = { name = name, body = body, perChar = index > 120 or nil } end
     end
     return list
 end

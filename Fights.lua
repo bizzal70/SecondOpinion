@@ -10,6 +10,29 @@ local addonName, ns = ...
 local GCD = 1.5
 local fight          -- the fight going on, or nil
 local recent = {}    -- the last casts out of combat (an opener cast just before the fight)
+local castFrom       -- when the cast in progress began: { spell id, time }
+-- Shots that repeat by themselves: they say nothing about pressing buttons.
+local AUTO = { [75] = true, [5019] = true, [6603] = true }
+local function IsAuto(id)
+    if AUTO[id] then return true end
+    local fn = C_Spell and C_Spell.IsAutoRepeatSpell
+    if fn then
+        local ok, auto = pcall(fn, id)
+        if ok and auto == true then return true end
+    end
+    return false
+end
+
+-- The newest damage meter session's id, or nil.
+local function NewestMeterId()
+    local sessions = C_DamageMeter and ns.Read("meter: sessions list", C_DamageMeter.GetAvailableCombatSessions)
+    local newest
+    for _, s in ipairs(type(sessions) == "table" and sessions or {}) do
+        local id = ns.Plain(s.sessionID)
+        if type(id) == "number" and (not newest or id > newest) then newest = id end
+    end
+    return newest
+end
 
 local function Now() return GetTime() end
 
@@ -51,9 +74,12 @@ local function Start()
         date = date("%Y-%m-%d %H:%M:%S"), start = t, zone = GetRealZoneText and GetRealZoneText(),
         level = UnitLevel("player"), casts = {}, fails = {}, errors = {}, enemies = {}, seen = {}, session = ns.session, at = time and time() or nil,
     }
-    -- An opener cast up to 3 seconds before the fight counts as its first cast.
+    -- The meter's sessions before this fight: this fight's is a newer one.
+    fight.meterBefore = NewestMeterId() or -1
+    -- An opener cast just before the fight (a pull) counts as its first
+    -- cast; a buff from seconds before doesn't.
     for _, cast in ipairs(recent) do
-        if t - cast.t <= 3 then fight.casts[#fight.casts + 1] = { t = cast.t - t, spell = cast.spell } end
+        if t - cast.t <= 1.5 then fight.casts[#fight.casts + 1] = { t = cast.t - t, spell = cast.spell } end
     end
     recent = {}
     NoteTarget()
@@ -61,18 +87,34 @@ local function Start()
 end
 
 -- The game's damage meter, for the fight that just ended.
-local function MeterSession(kind)
+-- The fight's own meter session: the first one newer than the sessions
+-- there were when it began. Found once, then kept, so a new pull straight
+-- after can't swap in the next fight's numbers.
+local function FightMeterId(saved)
+    if saved.meterId then return saved.meterId end
+    local sessions = C_DamageMeter and ns.Read("meter: sessions list", C_DamageMeter.GetAvailableCombatSessions)
+    local pick
+    for _, s in ipairs(type(sessions) == "table" and sessions or {}) do
+        local id = ns.Plain(s.sessionID)
+        if type(id) == "number" and id > (saved.meterBefore or -1) and (not pick or id < pick) then pick = id end
+    end
+    if pick then saved.meterId = pick; return pick end
+    -- No newer session (the meter may reuse one): the newest, as before.
+    return NewestMeterId()
+end
+
+local function MeterSession(kind, saved)
     local T = Enum and Enum.DamageMeterType
     if not (C_DamageMeter and T and T[kind]) then return nil end
     local session, source, how
-    local sessions = ns.Read("meter: sessions list", C_DamageMeter.GetAvailableCombatSessions)
-    local last = type(sessions) == "table" and sessions[#sessions]
-    if last and last.sessionID then
-        session = ns.Read("meter: session by id", C_DamageMeter.GetCombatSessionFromID, last.sessionID, T[kind])
-        source = ns.Read("meter: your spells by id", C_DamageMeter.GetCombatSessionSourceFromID, last.sessionID, T[kind], UnitGUID("player"))
-        how = "session " .. tostring(last.sessionID) .. " (" .. tostring(ns.Plain(last.name)) .. ")"
+    local id = FightMeterId(saved)
+    if id then
+        session = ns.Read("meter: session by id", C_DamageMeter.GetCombatSessionFromID, id, T[kind])
+        source = ns.Read("meter: your spells by id", C_DamageMeter.GetCombatSessionSourceFromID, id, T[kind], UnitGUID("player"))
+        how = "session " .. tostring(id)
     end
-    if not session and Enum.DamageMeterSessionType then
+    -- "Current" is only this fight while no new one has begun.
+    if not session and not fight and Enum.DamageMeterSessionType then
         local current = Enum.DamageMeterSessionType.Current
         session = ns.Read("meter: current session", C_DamageMeter.GetCombatSessionFromType, current, T[kind])
         source = source or ns.Read("meter: your spells (current)", C_DamageMeter.GetCombatSessionSourceFromType, current, T[kind], UnitGUID("player"))
@@ -112,10 +154,9 @@ local function ReadRecap(saved)
     if not (C_DeathRecap and C_DeathRecap.GetRecapEvents) then ns.Note("death recap", "missing"); return end
     local id
     local T = Enum and Enum.DamageMeterType
-    local sessions = C_DamageMeter and ns.Read("meter: sessions list", C_DamageMeter.GetAvailableCombatSessions)
-    local last = type(sessions) == "table" and sessions[#sessions]
-    if last and T and T.DamageTaken then
-        local session = ns.Read("meter: session by id", C_DamageMeter.GetCombatSessionFromID, last.sessionID, T.DamageTaken)
+    local meterId = FightMeterId(saved)
+    if meterId and T and T.DamageTaken then
+        local session = ns.Read("meter: session by id", C_DamageMeter.GetCombatSessionFromID, meterId, T.DamageTaken)
         for _, who in ipairs(type(session) == "table" and session.combatSources or {}) do
             if ns.Plain(who.isLocalPlayer) then id = ns.Plain(who.deathRecapID, "death recap id") end
         end
@@ -153,7 +194,7 @@ local function ReadMeter(saved, tries)
     ns.hiddenSeen = 0
     local meter = {}
     for _, kind in ipairs({ "DamageDone", "HealingDone", "DamageTaken", "AvoidableDamageTaken", "Interrupts" }) do
-        meter[kind] = MeterSession(kind)
+        meter[kind] = MeterSession(kind, saved)
     end
     if ns.hiddenSeen > 0 and tries < 20 then
         C_Timer.After(0.5, function() pcall(ReadMeter, saved, tries + 1) end)
@@ -161,11 +202,13 @@ local function ReadMeter(saved, tries)
     end
     ns.Note("meter: seconds until it showed", tostring(tries * 0.5 + 0.5) .. (ns.hiddenSeen > 0 and " (still partly hidden)" or ""))
     saved.meter = meter
+    saved.meterBefore = nil
     if saved.died then pcall(ReadRecap, saved) end
-    -- The saved report is written at /reload and logout (and by Ask my
-    -- AI), not after every fight: building it reads every fight again.
+    if ns.AddToDay then pcall(ns.AddToDay, saved) end
     if SecondOpinionDB.afterFight then pcall(ns.AfterFightLine, saved) end
     if ns.RefreshWindow then ns.RefreshWindow() end
+    -- The snapshot and saved report follow along (at most every 30 s).
+    if ns.RefreshSoon then ns.RefreshSoon() end
 end
 
 local function Stop()
@@ -176,21 +219,39 @@ local function Stop()
     fight = nil
     saved.duration = t - saved.start
     saved.seen = nil
-    -- Idle time: gaps between casts longer than a global cooldown.
-    local idle, longest, previous = 0, 0, 0
+    -- Leaving combat on death can come before the death itself.
+    if not saved.died and UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then
+        saved.died, saved.diedAt = true, math.floor(saved.duration * 10 + 0.5) / 10
+    end
+    -- Idle time: gaps longer than a global cooldown between one press's end
+    -- and the next one's start. A cast with a cast time is busy from when
+    -- it began; a channel until it stopped. Auto Shot and wand shots don't
+    -- count: they fire by themselves.
+    local idle, longest, previous, first = 0, 0, 0, nil
     for _, cast in ipairs(saved.casts) do
-        local at = math.max(cast.t, 0)
-        local gap = at - previous
-        if gap > GCD then idle = idle + (gap - GCD) end
-        if gap > longest then longest = gap end
-        previous = at
+        if not cast.auto then
+            local from = math.max(cast.from or cast.t, 0)
+            first = first or from
+            local gap = from - previous
+            if gap > GCD then idle = idle + (gap - GCD) end
+            if gap > longest then longest = gap end
+            previous = math.max(previous, cast.to or cast.t)
+        end
     end
     -- After the last cast until the fight ended counts too (unless you died).
     local tail = saved.duration - previous
     if not saved.died and tail > GCD then idle = idle + (tail - GCD); if tail > longest then longest = tail end end
-    saved.firstCast = saved.casts[1] and math.max(saved.casts[1].t, 0) or nil
+    saved.firstCast = first
     saved.idle, saved.longestGap = idle, longest
-    for _, cast in ipairs(saved.casts) do cast.t = math.floor(cast.t * 10 + 0.5) / 10 end
+    -- Kept for the window's timeline: when a cast began (cast times) and
+    -- when a channel stopped, only where they differ from the cast itself.
+    local function Round(x) return math.floor(x * 10 + 0.5) / 10 end
+    for _, cast in ipairs(saved.casts) do
+        if cast.from and cast.t - cast.from >= 0.3 then cast.from = Round(cast.from) else cast.from = nil end
+        if cast.to and cast.to - cast.t >= 0.3 then cast.to = Round(cast.to) else cast.to = nil end
+        cast.t = Round(cast.t)
+        cast.channel = nil
+    end
     saved.start = nil
     local char = ns.Char()
     char.nextId = (char.nextId or 0) + 1
@@ -198,6 +259,13 @@ local function Stop()
     local fights = char.fights
     fights[#fights + 1] = saved
     while #fights > ns.MAX_FIGHTS do table.remove(fights, 1) end
+    -- Time in fights for SessionRecap's play session, counted as it goes
+    -- (only the newest fights are kept, so they can't be added up later).
+    local recap = type(SessionRecapCharDB) == "table" and type(SessionRecapCharDB.current) == "table" and SessionRecapCharDB.current
+    if recap and recap.start then
+        if char.paceStart ~= recap.start then char.paceStart, char.paceCombat = recap.start, 0 end
+        char.paceCombat = (char.paceCombat or 0) + saved.duration
+    end
     -- One more since the check-in, on the minimap button.
     if ns.UpdateMinimapButton then pcall(ns.UpdateMinimapButton) end
     -- The meter settles a moment after the fight.
@@ -210,12 +278,33 @@ frame:SetScript("OnEvent", function(self, event, unit, a2, a3)
         Start()
     elseif event == "PLAYER_REGEN_ENABLED" then
         Stop()
+    elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then
+        if unit ~= "player" then return end
+        local id = ns.Plain(a3)
+        if type(id) == "number" then castFrom = { id = id, at = Now(), channel = event == "UNIT_SPELLCAST_CHANNEL_START" } end
+    elseif event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+        if unit ~= "player" or not fight then return end
+        local last = fight.casts[#fight.casts]
+        if last and last.channel then last.to = Now() - fight.start; last.channel = nil end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         if unit ~= "player" then return end
-        local name = ns.SpellNameOf(ns.Plain(a3, "your spell in a fight"))
+        local id = ns.Plain(a3, "your spell in a fight")
+        local name = ns.SpellNameOf(id)
         if not name then return end
         if fight then
-            if #fight.casts < 400 then fight.casts[#fight.casts + 1] = { t = Now() - fight.start, spell = name } end
+            if #fight.casts < 400 then
+                local t = Now() - fight.start
+                local cast = { t = t, spell = name }
+                if IsAuto(id) then cast.auto = true end
+                -- Busy since the cast began (a cast time), or from now
+                -- until the channel stops.
+                if castFrom and castFrom.id == id and Now() - castFrom.at < 10 then
+                    cast.from = castFrom.at - fight.start
+                    if castFrom.channel then cast.channel = true end
+                end
+                castFrom = nil
+                fight.casts[#fight.casts + 1] = cast
+            end
         else
             recent[#recent + 1] = { t = Now(), spell = name }
             if #recent > 3 then table.remove(recent, 1) end
@@ -248,7 +337,8 @@ function ns.FightsStart()
     end
     -- Only your own casts and health: in a group or a busy town these fire
     -- for every unit around you.
-    for _, name in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_HEALTH" }) do
+    for _, name in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_HEALTH",
+            "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
         local ok = frame.RegisterUnitEvent and pcall(frame.RegisterUnitEvent, frame, name, "player")
         if not ok then pcall(frame.RegisterEvent, frame, name) end
     end

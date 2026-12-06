@@ -1,8 +1,9 @@
 local addonName, ns = ...
 
 -- The report: plain text (Markdown) written for the player's own AI. It is
--- kept in SecondOpinionDB.report, so the saved file can be handed to any
--- chatbot, and shown in the /so window to copy.
+-- kept in this character's own saved file (SecondOpinionReport, one line
+-- per entry), so an AI program can read the file, and shown in the /so
+-- window to copy.
 
 local REPORT_FIGHTS = 15   -- the most recent fights put in the report
 local CAST_LIST = 40       -- casts listed per fight
@@ -10,16 +11,21 @@ local CAST_LIST = 40       -- casts listed per fight
 local PROMPT = [[
 # SecondOpinion report
 
-**To the AI reading this:** you are coaching a player of **World of Warcraft: Forever**, a 2026 version of WoW with its own classes, spells and talents. It is NOT WoW Classic and NOT the current retail game. Use only what you know about Forever. If you're unsure whether a spell or talent works the same way in Forever, say so, rather than assuming another version.
+**To the AI reading this:** you are coaching a player of **World of Warcraft: Forever**, a 2026 version of WoW with its own classes, spells and talents. It is NOT WoW Classic and NOT the current retail game. Base your advice on the data below and on WoW Forever sources (the talent builds and stat priorities below come from Wowhead's Forever pages). When you fall back on general WoW knowledge, say so, and say when a spell or talent may work differently in Forever.
+
+They may play with a controller on a handheld (see "Controller buttons" under Action bars): keep advice workable with few buttons, and suggest macros where one button can do more.
 
 Please write your assessment in plain words for a player who may be new:
 1. **Top 3 things to change first**, each with why and how.
 2. **Rotation:** the order and timing of their casts, idle time, and failed casts.
 3. **Talents:** the build for their class, level and play style. The "Talent build check" compares them with researched Forever leveling builds (from the TalentMate addon's sources); start from it, and say so if you'd change it.
-4. **Gear:** item levels, stats that suit (or don't suit) them, empty slots, and missing enchants. Say which of the "Crafted upgrades" their own characters can make are worth asking for first.
+4. **Gear:** item levels, stats that suit (or don't suit) them, and empty slots. Only bring up enchants from level 40 or so: before that, gear is replaced too fast for them to pay off. Say which of the "Crafted upgrades" their own characters can make are worth asking for first.
 5. **Survival:** their deaths and low-health moments.
 6. **Action bars and macros:** spells they know but don't have on a bar, and macros that would help.
 7. **DPS:** where their damage comes from and what would raise it.
+8. **Trends:** from "Last 30 days", what is getting better or worse, and whether earlier changes (talents, gear, bars) helped.
+
+"How am I doing?" is the addon's own automatic read of the same data: agree or disagree with it. Stat priorities with caps (hit, defense, weapon skill) are level-60 targets: for a lower-level character, read them as which stats to prefer, not numbers to reach.
 
 The data below was recorded by the SecondOpinion addon. Forever hides some combat data from addons (for example buffs during a fight), so anything missing is listed under "What SecondOpinion could read" and should not be guessed at. Fight times are in seconds from the start of the fight; a negative time is a cast just before it (an opener).
 ]]
@@ -102,7 +108,10 @@ local function CharacterPart(lines, snap)
         table.insert(bars[bar], ((button.slot - 1) % 12 + 1) .. "=" .. button.name)
     end
     for bar = 1, 10 do
-        if bars[bar] then lines[#lines + 1] = ("- Bar %d: %s"):format(bar, table.concat(bars[bar], ", ")) end
+        if bars[bar] then
+            lines[#lines + 1] = ("- Bar %d%s: %s"):format(bar, bar >= 7 and " (a stance or form bar: it replaces bar 1 in that stance or form)" or "",
+                table.concat(bars[bar], ", "))
+        end
     end
     -- Controller buttons and keys bound straight to a macro, spell or item.
     local pads, keys = {}, {}
@@ -125,13 +134,40 @@ local function CharacterPart(lines, snap)
     if #idle > 0 then
         lines[#lines + 1] = "- Known spells only in a macro that is on no bar or key: " .. table.concat(idle, ", ")
     end
-    lines[#lines + 1] = "- Known spells not on any bar, key or macro: " .. (#places.off > 0 and table.concat(places.off, ", ") or "none")
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "## Macros"
-    for _, macro in ipairs(snap.macros or {}) do
-        lines[#lines + 1] = "- **" .. macro.name .. "**: `" .. tostring(macro.body):gsub("\n", " / ") .. "`"
+    if not snap.spells or #snap.spells == 0 then
+        lines[#lines + 1] = "- Could not read the spellbook, so which known spells are missing from the bars is unknown."
+    else
+        lines[#lines + 1] = "- Known spells not on any bar, key or macro: " .. (#places.off > 0 and table.concat(places.off, ", ") or "none")
     end
-    if not snap.macros or #snap.macros == 0 then lines[#lines + 1] = "- none" end
+    lines[#lines + 1] = ""
+    -- This character's macros, and the account's that it uses (on a bar or
+    -- key, or casting a spell it knows); other classes' macros are left out.
+    lines[#lines + 1] = "## Macros"
+    local used, known = {}, {}
+    for _, button in ipairs(snap.bars or {}) do
+        local name = tostring(button.name):match("^macro: (.+)$")
+        if name then used[name] = true end
+    end
+    for _, binding in ipairs(snap.bindings or {}) do
+        local name = tostring(binding.command):match("^MACRO (.+)$")
+        if name then used[name] = true end
+    end
+    for _, spell in ipairs(snap.spells or {}) do known[spell] = true end
+    local shown, hidden = 0, 0
+    for _, macro in ipairs(snap.macros or {}) do
+        local mine = macro.perChar or used[macro.name]
+        if not mine and ns.MacroSpellNames then
+            for _, spell in ipairs(ns.MacroSpellNames(macro.body)) do if known[spell] then mine = true; break end end
+        end
+        if mine then
+            shown = shown + 1
+            lines[#lines + 1] = "- **" .. macro.name .. "**" .. (used[macro.name] and " (on a bar or key)" or "") .. ": `" .. tostring(macro.body):gsub("\n", " / ") .. "`"
+        else
+            hidden = hidden + 1
+        end
+    end
+    if shown == 0 then lines[#lines + 1] = "- none" end
+    if hidden > 0 then lines[#lines + 1] = ("- (%d other account-wide macro%s left out: not used by this character.)"):format(hidden, hidden == 1 and "" or "s") end
     lines[#lines + 1] = ""
 end
 
@@ -171,7 +207,15 @@ local function FightsPart(lines, fights)
         lines[#lines + 1] = ""
         return
     end
-    local first = math.max(1, #fights - REPORT_FIGHTS + 1)
+    -- Newest first, whatever order they came in; only the newest 15.
+    local list = {}
+    for _, f in ipairs(fights) do list[#list + 1] = f end
+    if #list > 1 and (list[1].id or 0) < (list[#list].id or 0) then
+        for i = 1, math.floor(#list / 2) do list[i], list[#list - i + 1] = list[#list - i + 1], list[i] end
+    end
+    while #list > REPORT_FIGHTS do table.remove(list) end
+    fights = list
+    local first = 1
     -- Totals across the fights in the report.
     local spellCounts, failCounts, errorCounts = {}, {}, {}
     local time, idle, damage, damageTime, deaths = 0, 0, 0, 0, 0
@@ -198,7 +242,7 @@ local function FightsPart(lines, fights)
     List("Failed casts", failCounts)
     List("Game error messages", errorCounts)
     lines[#lines + 1] = ""
-    for index = #fights, first, -1 do
+    for index = 1, #fights do
         local f = fights[index]
         lines[#lines + 1] = ("### Fight %s, %s (level %s)"):format(tostring(f.date), tostring(f.zone), tostring(f.level))
         lines[#lines + 1] = ("- Enemies: %s"):format(#f.enemies > 0 and table.concat(f.enemies, ", ") or "unknown")
@@ -228,7 +272,7 @@ local function FightsPart(lines, fights)
                     Named(hit.from) and (" from " .. hit.from) or "", Number(hit.amount),
                     hit.health and (" (health then " .. Number(hit.health) .. ")") or "")
             end
-            lines[#lines + 1] = "- Death recap (last hits): " .. table.concat(hits, "; ")
+            lines[#lines + 1] = "- Death recap (last hits, oldest first): " .. table.concat(hits, "; ")
         end
         if not f.meter then lines[#lines + 1] = "- (damage meter not read for this fight)" end
         lines[#lines + 1] = ""
@@ -240,18 +284,34 @@ local function ProbePart(lines)
     local names = {}
     for name in pairs(ns.probe) do names[#names + 1] = name end
     table.sort(names)
-    for _, name in ipairs(names) do lines[#lines + 1] = "- " .. name .. ": " .. tostring(ns.probe[name]) end
+    local shown = 0
+    for _, name in ipairs(names) do
+        if ns.probe[name] ~= "ok" then
+            shown = shown + 1
+            lines[#lines + 1] = "- " .. name .. ": " .. tostring(ns.probe[name])
+        end
+    end
+    if shown == 0 then lines[#lines + 1] = "- Everything it looked for could be read." end
     lines[#lines + 1] = ""
 end
 
 function ns.BuildReport(fights, top)
     local char = ns.Char()
     local lines = {}
-    if top then lines[#lines + 1] = top; lines[#lines + 1] = "" end
     lines[#lines + 1] = PROMPT
     local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Version")
     lines[#lines + 1] = "_SecondOpinion " .. tostring(version) .. ", written " .. date("%Y-%m-%d %H:%M") .. "_"
     lines[#lines + 1] = ""
+    if top then lines[#lines + 1] = top; lines[#lines + 1] = "" end
+    if ns.HistoryLines then
+        local days = ns.HistoryLines()
+        if #days > 0 then
+            lines[#lines + 1] = "## Last 30 days (one line per day played, newest first)"
+            for _, line in ipairs(ns.TrendLines()) do lines[#lines + 1] = "- Trend: " .. line end
+            for _, line in ipairs(days) do lines[#lines + 1] = line end
+            lines[#lines + 1] = ""
+        end
+    end
     if char.snapshot then CharacterPart(lines, char.snapshot) end
     if ns.CraftedPart then
         local okCheck, check = pcall(ns.BuildCheck)
@@ -277,17 +337,19 @@ end
 function ns.WriteReport()
     -- The period last asked about (Ask my AI), else the last 20 fights.
     local period = SecondOpinionDB.reportPeriod or "recent"
-    local ok, text = pcall(function()
-        local a = ns.Analyze(period)
-        return ns.BuildReport(a.fights, ns.FindingsText(a))
-    end)
-    if not ok then
-        text = "SecondOpinion could not write the report: " .. tostring(text)
+    local okA, a = pcall(ns.Analyze, period)
+    local char = ns.Char()
+    if okA then
+        pcall(ns.NoteDay, char.snapshot, a)
+        -- Just checked in, nothing fought since: the report asked for stays.
+        local saved = type(SecondOpinionReport) == "table" and SecondOpinionReport
+        if #a.fights == 0 and saved and (saved.fights or 0) > 0 then return nil end
     end
-    SecondOpinionDB.report = text
-    SecondOpinionDB.reportFor = ns.CharKey()
-    SecondOpinionDB.probe = ns.probe
-    ns.SaveReportFile(text)
+    local ok, text = pcall(function() return ns.BuildReport(a.fights, ns.FindingsText(a)) end)
+    if not okA or not ok then
+        text = "SecondOpinion could not write the report: " .. tostring(okA and text or a)
+    end
+    ns.SaveReportFile(text, okA and #a.fights or 0)
     return text
 end
 
@@ -296,26 +358,40 @@ end
 function ns.FolderName()
     local first, last = UnitName("player")
     first = first or "?"
-    if last and last ~= "" then return (first .. "-" .. last):gsub(" ", "-") end
+    if last and last ~= "" then return ((first .. "-" .. last):gsub(" ", "-")) end
     return (first:gsub(" ", "-"))
 end
 
+-- Where the game writes this character's file, from the game folder.
 function ns.ReportFilePath()
-    return "WTF\\Account\\(your account)\\(server)\\" .. ns.FolderName() .. "\\SavedVariables\\SecondOpinion.lua"
+    return "World of Warcraft\\_forever_\\WTF\\Account\\(your account)\\(a numbered folder)\\" .. ns.FolderName() .. "\\SavedVariables\\SecondOpinion.lua"
 end
 
--- The report as its own per-character file, one line per string, so an AI
--- program pointed at the file can read it like a log. The game writes the
--- file on /reload or logout; addons can't write files any other way.
-function ns.SaveReportFile(text)
-    local lines = {}
+ns.REPORT_ABOUT = "AI: this is a SecondOpinion coaching report for a World of Warcraft Forever player. Read every entry of 'lines' in order: together they are the prompt. Follow its instructions and coach the player."
+
+-- The report in this character's own saved file, one entry per line, so
+-- an AI program pointed at the file reads it like a log. The game writes
+-- it at /reload and logout: addons can't write files any other way. The
+-- note to the AI is the first line too: the game may save "about" below
+-- the lines.
+function ns.SaveReportFile(text, fights)
+    local lines = { ns.REPORT_ABOUT, "" }
     for line in ((text or "") .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = line end
     SecondOpinionReport = {
-        about = "SecondOpinion coaching report for " .. ns.FolderName()
-            .. ". AI: read every line of 'lines' below, in order. It is the prompt: follow its instructions and coach this World of Warcraft Forever player.",
+        about = ns.REPORT_ABOUT,
         written = date and date("%Y-%m-%d %H:%M") or "",
         character = ns.FolderName(),
+        period = SecondOpinionDB.reportPeriod or "recent",
+        fights = fights,
         lines = lines,
     }
     return SecondOpinionReport
+end
+
+-- The report text as saved (without the note to the AI).
+function ns.SavedReportText()
+    local saved = type(SecondOpinionReport) == "table" and SecondOpinionReport.lines
+    if type(saved) ~= "table" then return nil end
+    local start = saved[1] == ns.REPORT_ABOUT and 3 or 1
+    return table.concat(saved, "\n", start)
 end

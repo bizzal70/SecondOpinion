@@ -78,7 +78,8 @@ function ns.UpdateMinimapButton()
     end
     Place()
     button:Show()
-    local n = ns.FightsSinceAsk()
+    -- The count only means something once you've checked in.
+    local n = ns.Char().lastAskTime and ns.FightsSinceAsk() or 0
     count:SetText(n > 0 and ("|cff6fc3df" .. n .. "|r") or "")
     count:SetShown(n > 0)
 end

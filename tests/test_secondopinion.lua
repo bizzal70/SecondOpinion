@@ -124,6 +124,12 @@ Fire("PLAYER_LOGIN")
 RunAfters()
 check(SecondOpinionMinimapButton and SecondOpinionMinimapButton.__shown, "the minimap button shows")
 check(ns.session == 1, "the first login is session 1")
+check(type(SecondOpinionChar) == "table" and ns.Char() == SecondOpinionChar, "the character's data is in its own saved file")
+-- A /reload (Save the file reloads) keeps the session.
+Fire("PLAYER_LOGOUT")
+Fire("PLAYER_LOGIN")
+RunAfters()
+check(ns.session == 1, "a /reload is still the same session")
 
 -- A fight: an opener just before, casts, an idle stretch, failed presses.
 local function Fight(opts)
@@ -221,20 +227,42 @@ check(#ns.Analyze("session").fights == 4, "this session still has every fight")
 
 -- Ask my AI.
 Button("^Ask my AI$").__scripts.OnClick(Button("^Ask my AI$"))
-check(SecondOpinionDB.report:find("NOT WoW Classic", 1, true), "the report tells the AI it's Forever, not Classic")
-check(SecondOpinionDB.report:find("## How am I doing? (Since check-in)", 1, true), "the report starts with the findings for the period")
-check(SecondOpinionDB.report:find("## Talent build check", 1, true), "the report has the talent build check")
-check(AllTexts():find("Ctrl+C", 1, true), "Ask my AI says how to copy it")
+local report = ns.SavedReportText()
+check(report:find("NOT WoW Classic", 1, true), "the report tells the AI it's Forever, not Classic")
+check(report:find("## How am I doing? (Since check-in)", 1, true), "the report has the findings for the period")
+check(report:find("To the AI reading this", 1, true) < report:find("## How am I doing?", 1, true), "the instructions to the AI come first, then the findings")
+check(report:find("## Talent build check", 1, true), "the report has the talent build check")
+check(report:find("## Last 30 days", 1, true) and report:find("- " .. os.date("%Y-%m-%d") .. ": level 24, ", 1, true), "the report has today in the 30-day history")
+check(report:find("Everything it looked for could be read", 1, true) or report:find("## What SecondOpinion could read", 1, true), "what couldn't be read is listed")
+check(AllTexts():find("Or copy the text below", 1, true), "Ask my AI says how to copy it")
+check(AllTexts():find("Save the file", 1, true), "Ask my AI has the Save the file button")
 check(SecondOpinionDB.reportPeriod == "checkin", "the saved file holds the period asked about")
 check(type(SecondOpinionReport) == "table" and #SecondOpinionReport.lines > 10, "Ask my AI also fills the per-character report file, one line per string")
-check(table.concat(SecondOpinionReport.lines, "\n") == SecondOpinionDB.report, "the file's lines are the whole report, in order")
-check(SecondOpinionReport.about:find("read every line", 1, true) ~= nil, "the file tells the AI how to read it")
+check(SecondOpinionReport.lines[1] == ns.REPORT_ABOUT and SecondOpinionReport.about == ns.REPORT_ABOUT, "the note to the AI is the file's first line")
+check(table.concat(SecondOpinionReport.lines, "\n", 3) == report, "the file's lines are the whole report, in order")
+check(SecondOpinionDB.report == nil, "the report isn't kept twice in the shared file")
 check(AllTexts():find("Bizzal\\SavedVariables\\SecondOpinion.lua", 1, true) ~= nil, "Ask my AI names the file to give the AI")
 local reloaded = false
 ReloadUI = function() reloaded = true end
 Button("^Save the file$").__scripts.OnClick(Button("^Save the file$"))
 check(reloaded, "Save the file reloads the UI so the game writes it")
 ReloadUI = nil
+-- After the reload: it says whether the file was written.
+local printedBefore = #PRINTED
+Fire("PLAYER_LOGOUT"); Fire("PLAYER_LOGIN"); RunAfters()
+check(table.concat(PRINTED, " ", printedBefore + 1):find("report saved", 1, true), "after Save the file, it says the report was saved")
+local savedReport = SecondOpinionReport
+SecondOpinionDB.savePending = CLOCK
+SecondOpinionReport = nil
+printedBefore = #PRINTED
+Fire("PLAYER_LOGOUT"); Fire("PLAYER_LOGIN")
+check(table.concat(PRINTED, " ", printedBefore + 1):find("wasn't saved", 1, true), "when the game didn't write the file (no restart yet), it says to restart")
+RunAfters()
+SecondOpinionReport = SecondOpinionReport or savedReport
+-- B leaves the Ask page before closing the window.
+ns.ShowAsk()
+check(SecondOpinionWindow.padBack() == true and SecondOpinionWindow.__shown, "B closes the Ask page first, not the window")
+check(SecondOpinionWindow.padBack() == false, "with no page open, B closes the window")
 local realUnitName = UnitName
 UnitName = function(unit) if unit == "player" then return "Shannizz", "Wolfbane" end return realUnitName(unit) end
 check(ns.FolderName() == "Shannizz-Wolfbane", "the folder name has the surname, like the game's character folder")
@@ -256,7 +284,7 @@ SecondOpinionMinimapButton.__scripts.OnClick(SecondOpinionMinimapButton, "RightB
 check(SecondOpinionWindow.__shown, "right-click on the minimap button opens the window at Ask my AI")
 
 -- Leveling pace, from SessionRecap.
-check(SecondOpinionDB.report:find("Not available: SessionRecap is not installed", 1, true), "without SessionRecap the report says the pace isn't available")
+check(ns.SavedReportText():find("Not available: SessionRecap is not installed", 1, true), "without SessionRecap the report says the pace isn't available")
 C_AddOns.IsAddOnLoaded = function(name) return name == "SessionRecap" end
 SessionRecapCharDB = {
     current = { start = CLOCK - 3600, last = CLOCK, away = 0, xp = 6000, levels = 1, quests = 7, deaths = 2, flying = 900, flights = 2, earned = 50000, spent = 10000 },
@@ -275,7 +303,7 @@ check(found:find("Experience an hour down 50%", 1, true), "a slower session than
 check(found:find("2 deaths (each one costs the run back)", 1, true) and found:find("25% of the time flying", 1, true), "it says what the session had in it")
 check(found:find("Only 1% of your play time is fighting", 1, true) or found:find("of your play time is fighting", 1, true), "little time in fights is a finding")
 SlashCmdList.SECONDOPINION("ask")
-check(SecondOpinionDB.report:find("## Leveling pace (from the SessionRecap addon)", 1, true) and SecondOpinionDB.report:find("6000 an hour", 1, true), "the report has the leveling pace")
+check(ns.SavedReportText():find("## Leveling pace (from the SessionRecap addon)", 1, true) and ns.SavedReportText():find("6000 an hour", 1, true), "the report has the leveling pace")
 check(AllTexts():find("Leveling pace", 1, true), "the window lists the leveling pace under Your character")
 
 -- Other units' casts don't reach the recorder (registered for the player only).
@@ -290,12 +318,27 @@ Fire("PLAYER_REGEN_ENABLED")
 for _ = 1, 6 do RunAfters() end
 check(#char.fights[#char.fights].casts == 0, "casts by party members and nameplates aren't counted as yours")
 
--- The saved report isn't rebuilt after every fight, only at /reload, logout or Ask my AI.
-SecondOpinionDB.report = "old"
+-- The saved report follows along while playing; logging out changes nothing
+-- (by then the game has emptied the character: no gear, no talents).
+SecondOpinionReport = nil
+Wait(40)
 Fight({})
-check(SecondOpinionDB.report == "old", "a fight doesn't rebuild the saved report")
+RunAfters()
+check(ns.SavedReportText() and ns.SavedReportText():find("SecondOpinion report", 1, true), "after a fight the saved report is refreshed")
+local kept = ns.SavedReportText()
+local gearBefore = 0
+for _, piece in ipairs(ns.Char().snapshot.gear) do if not piece.empty then gearBefore = gearBefore + 1 end end
+local realLink = GetInventoryItemLink
+GetInventoryItemLink = function() return nil end
 Fire("PLAYER_LOGOUT")
-check(SecondOpinionDB.report ~= "old" and SecondOpinionDB.report:find("SecondOpinion report", 1, true), "logging out (or /reload) writes it")
+RunAfters()
+local gearAfter = 0
+for _, piece in ipairs(ns.Char().snapshot.gear) do if not piece.empty then gearAfter = gearAfter + 1 end end
+check(gearBefore > 0 and gearAfter == gearBefore, "logging out doesn't overwrite the snapshot with an empty character")
+check(ns.SavedReportText() == kept, "logging out doesn't rewrite the report")
+GetInventoryItemLink = realLink
+Fire("PLAYER_LOGIN")
+RunAfters()
 
 -- A rotation macro's "not ready" presses are explained, not blamed.
 ns.Char().fights = {}
@@ -426,13 +469,28 @@ do
     pcall(ns.TakeSnapshot)
 end
 
--- Old characters are forgotten past 20.
-for i = 1, 25 do SecondOpinionDB.chars["US Alt" .. i] = { fights = {}, playedAt = i } end
-ns.ForgetOldChars(ns.CharKey())
-local count, kept = 0, SecondOpinionDB.chars["US Alt25"] ~= nil
-for _ in pairs(SecondOpinionDB.chars) do count = count + 1 end
-check(count == 20 and kept and SecondOpinionDB.chars[ns.CharKey()] and not SecondOpinionDB.chars["US Alt1"],
-    "only the 20 characters played most recently are kept (" .. count .. ")")
+-- The old shared records (0.5.0 and before, by first name only) move into
+-- the character's own file once, when class and race match.
+do
+    local mine, clock = SecondOpinionChar, CLOCK
+    CLOCK = 5000000
+    SecondOpinionChar = {}
+    SecondOpinionDB.chars = { ["US Bizzal"] = { fights = { { id = 1 } }, snapshot = { class = "Paladin", race = "Human" }, playedAt = CLOCK, lastAsk = 1 },
+        ["US Gone"] = { fights = {}, playedAt = 1 } }
+    ns.charLoaded = false
+    ns.MoveOldRecord()
+    check(#SecondOpinionChar.fights == 1 and SecondOpinionDB.chars["US Bizzal"], "before a restart, the old record is copied and kept (the new file isn't written yet)")
+    ns.charLoaded = true
+    ns.MoveOldRecord()
+    check(#SecondOpinionChar.fights == 1 and SecondOpinionChar.lastAsk == 1, "the old record moves into this character's file")
+    check(SecondOpinionDB.chars == nil, "the shared file lets go of moved and month-old records")
+    SecondOpinionChar = {}
+    SecondOpinionDB.chars = { ["US Bizzal"] = { fights = { { id = 1 } }, snapshot = { class = "Warrior", race = "Orc" }, playedAt = CLOCK } }
+    ns.MoveOldRecord()
+    check(#SecondOpinionChar.fights == 0 and SecondOpinionDB.chars["US Bizzal"], "a namesake of another class keeps its own record")
+    SecondOpinionChar, CLOCK = mine, clock
+    SecondOpinionDB.chars = nil
+end
 
 -- Crafted upgrades: your characters' recipes (AltGlance), judged by Wowhead's stat priority.
 check(ns.SpecKey("PRIEST", {}, nil) == "PRIEST/shadow" and ns.SpecKey("PALADIN", { Retribution = 3, Holy = 1 }) == "PALADIN/retribution",
@@ -503,3 +561,82 @@ check(goggles > 10, "engineer-only gear is marked, so it's only offered to the e
 AltGlanceDB = nil
 check(table.concat(ns.CraftedPart({ level = 20 }, nil), " "):find("Needs the AltGlance addon", 1, true) ~= nil, "without AltGlance, it says what's needed")
 C_Item, AltGlanceDB = savedItem, savedAlt
+
+-- Review fixes (0.6.0).
+do
+    local char = ns.Char()
+    -- A cast with a cast time is busy from its start; a channel until it stops;
+    -- Auto Shot isn't a press.
+    SPELLS[10] = "Frostbolt"; SPELLS[11] = "Arcane Missiles"; SPELLS[75] = "Auto Shot"
+    IN_COMBAT = true
+    Fire("PLAYER_REGEN_DISABLED")
+    Wait(0.2); Fire("UNIT_SPELLCAST_START", "player", "g", 10)
+    Wait(3); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 10)
+    Wait(0.1); Fire("UNIT_SPELLCAST_START", "player", "g", 10)
+    Wait(3); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 10)
+    Wait(0.1); Fire("UNIT_SPELLCAST_CHANNEL_START", "player", "g", 11); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 11)
+    Wait(4); Fire("UNIT_SPELLCAST_CHANNEL_STOP", "player", "g", 11)
+    Wait(0.5); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 75)
+    Wait(1); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 75)
+    Wait(0.4)
+    IN_COMBAT = false
+    Fire("PLAYER_REGEN_ENABLED")
+    for _ = 1, 6 do RunAfters() end
+    local f = char.fights[#char.fights]
+    check(f.idle < 0.6, "casting and channelling isn't idle time (" .. tostring(f.idle) .. ")")
+    check(f.firstCast < 0.5, "the first press is when the first cast began (" .. tostring(f.firstCast) .. ")")
+    check(f.casts[1].from and f.casts[3].to and f.casts[4].auto, "cast starts, channel ends and auto shots are kept for the timeline")
+
+    -- Leaving combat before the death event still records the death.
+    UnitIsDeadOrGhost = function() return true end
+    IN_COMBAT = true
+    Fire("PLAYER_REGEN_DISABLED"); Wait(2); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 1); Wait(2)
+    IN_COMBAT = false
+    Fire("PLAYER_REGEN_ENABLED")
+    for _ = 1, 6 do RunAfters() end
+    UnitIsDeadOrGhost = nil
+    check(char.fights[#char.fights].died, "a death is caught even when combat ends first")
+    check(ns.Day().deaths >= 1, "the day's history counts the death")
+
+    -- The report's fights: the newest first, the newest 15 only.
+    local list = {}
+    for i = 20, 1, -1 do list[#list + 1] = { id = i, date = "d" .. i, zone = "z", level = 1, enemies = {}, casts = {}, duration = 10 } end
+    local text = ns.BuildReport(list)
+    check(text:find("### Fight d20", 1, true) and not text:find("### Fight d5,", 1, true), "the report keeps the newest 15 fights")
+    check(text:find("### Fight d20", 1, true) < text:find("### Fight d19", 1, true), "newest fight first")
+    local oldest = {}
+    for i = 1, 20 do oldest[#oldest + 1] = list[21 - i] end
+    check(ns.BuildReport(oldest):find("### Fight d20", 1, true), "whatever order the fights come in")
+
+    -- A macro casting "Seal of Righteousness" isn't a macro casting "Seal".
+    local names = ns.MacroSpellNames("#showtooltip\n/castsequence reset=3 Seal of Righteousness, Judgement\n/cast [mod] Holy Light; Holy Strike")
+    check(#names == 4 and names[1] == "Seal of Righteousness", "a macro's spells are read by whole name")
+    check(ns.RotationMacroWith({ macros = { { name = "M", body = "/cast Seal of Righteousness\n/cast Judgement" } } }, "Seal") == nil, "\"Seal\" doesn't match \"Seal of Righteousness\"")
+
+    -- History: lines and a trend once there are 3 days with fights.
+    local clockWas = CLOCK
+    CLOCK = os.time()
+    local days = ns.Days()
+    table.insert(days, 1, { date = os.date("%Y-%m-%d", os.time() - 86400 * 2), fights = 10, seconds = 200, idle = 80, damage = 2000, damageTime = 200, deaths = 2, killers = { ["Hogger"] = 2 } })
+    table.insert(days, 2, { date = os.date("%Y-%m-%d", os.time() - 86400), fights = 10, seconds = 200, idle = 40, damage = 3000, damageTime = 200, deaths = 1, killers = { ["Hogger"] = 1 } })
+    local trend = table.concat(ns.TrendLines(), " ")
+    check(trend:find("Damage per second", 1, true) and trend:find("Hogger killed you 3 times", 1, true), "the trend says what changed and who keeps killing you: " .. trend)
+    CLOCK = clockWas
+    check(#ns.HistoryLines() == #days and ns.HistoryLines()[1]:find(os.date("%Y-%m-%d"), 1, true), "one line per day, newest first")
+
+    -- A new character isn't told to fill head and shoulders at level 1.
+    local level = UnitLevel
+    UnitLevel = function() return 1 end
+    pcall(ns.TakeSnapshot)
+    local early = {}
+    for _, finding in ipairs(ns.Analyze("recent").findings) do early[#early + 1] = finding.saw or "" end
+    early = table.concat(early, " ")
+    check(not early:find("Head", 1, true) and not early:find("Shoulder", 1, true), "no head or shoulder slot finding at level 1")
+    UnitLevel = level
+    pcall(ns.TakeSnapshot)
+
+    -- Check-in can be undone.
+    local mark = char.lastAsk
+    ns.CheckIn()
+    check(ns.UndoCheckIn() and char.lastAsk == mark, "a check-in can be undone")
+end

@@ -61,8 +61,16 @@ function ns.Pace()
     -- Time in fights since the session began (SecondOpinion's own fights).
     local start = Number(session.start) or 0
     local fight = 0
-    for _, f in ipairs(ns.Char().fights or {}) do
-        if f.at and f.at >= start then fight = fight + (f.duration or 0) end
+    local mine = ns.Char()
+    if mine.paceStart == session.start and Number(mine.paceCombat) then
+        fight = mine.paceCombat
+    else
+        for _, f in ipairs(mine.fights or {}) do
+            if f.at and f.at >= start then fight = fight + (f.duration or 0) end
+        end
+        -- Older fights than the ones kept can't be counted: no share then.
+        local oldest = mine.fights and mine.fights[1]
+        if oldest and oldest.at and oldest.at > start and #mine.fights >= ns.MAX_FIGHTS then pace.fightUnknown = true end
     end
     pace.fightSeconds = fight
     pace.fightShare = ns.Pct(fight, pace.seconds)
@@ -120,7 +128,7 @@ function ns.PaceFindings(Add)
                 ("%s an hour this session, against %s usually."):format(ns.Fmt(pace.xpHour), ns.Fmt(pace.usualXPHour)), "Good session.")
         end
     end
-    if pace.seconds >= 30 * 60 and pace.fightShare < 20 and pace.xp > 0 then
+    if pace.seconds >= 30 * 60 and pace.fightShare < 20 and pace.xp > 0 and not pace.fightUnknown then
         Add("worth", "Pace", ("Only %d%% of your play time is fighting"):format(pace.fightShare),
             ("In %s you spent %s in fights and %s flying."):format(ns.Duration(pace.seconds), ns.Duration(pace.fightSeconds), ns.Duration(pace.flying)),
             "Time between fights is where leveling slows: grab every quest in an area before setting off, kill what's on the way, and eat or drink only when you need it.")

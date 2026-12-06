@@ -1,0 +1,8 @@
+<Bindings>
+    <Binding name="SECONDOPINION_TOGGLE" header="SECONDOPINION" category="ADDONS">
+        SecondOpinion_Toggle()
+    </Binding>
+    <Binding name="SECONDOPINION_ASK" category="ADDONS">
+        SecondOpinion_Ask()
+    </Binding>
+</Bindings>

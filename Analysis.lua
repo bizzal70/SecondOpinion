@@ -160,9 +160,10 @@ local function Totals(fights)
         for spell, n in pairs(f.fails or {}) do t.fails[spell] = (t.fails[spell] or 0) + n end
         local meter = f.meter or {}
         local done = meter.DamageDone
-        if done and done.total and f.duration and f.duration > 0 and not Tiny(f) then
+        local seconds = (done and tonumber(done.duration) and done.duration > 0) and done.duration or f.duration
+        if done and done.total and seconds and seconds > 0 and not Tiny(f) then
             t.damage = t.damage + done.total
-            t.damageTime = t.damageTime + f.duration
+            t.damageTime = t.damageTime + seconds
             for _, s in ipairs(done.spells or {}) do
                 if s.spell and s.total then t.bySpell[s.spell] = (t.bySpell[s.spell] or 0) + s.total end
             end
@@ -270,17 +271,36 @@ end
 -- The name of a macro that casts `spell` along with other spells (a
 -- /castsequence, or several /cast lines): a rotation macro, which tries
 -- every spell in it on each press. nil if there's none.
+-- The different spells a macro casts, by whole name.
+function ns.MacroSpellNames(body)
+    local names, seen = {}, {}
+    for line in (tostring(body or "") .. "\n"):gmatch("([^%c]*)%c") do
+        local command, rest = line:match("^%s*(/%a+)%s+(.*)$")
+        if command == "/cast" or command == "/castsequence" or command == "/castrandom" then
+            for clause in (rest .. ";"):gmatch("([^;]*);") do
+                clause = clause:gsub("%b[]", ""):gsub("reset=%S+", "")
+                for name in (clause .. ","):gmatch("([^,]*),") do
+                    name = name:gsub("^%s*!?", ""):gsub("%s*%b()%s*$", ""):gsub("%s+$", "")
+                    if name ~= "" and not seen[name] then seen[name] = true; names[#names + 1] = name end
+                end
+            end
+        end
+    end
+    return names
+end
+
+-- A macro that casts `spell` (its whole name) among other spells: it
+-- tries each one on every press, so "not ready" is expected. Returns the
+-- macro's name and the set of spells it casts.
 function ns.RotationMacroWith(snap, spell)
     for _, macro in ipairs(snap and snap.macros or {}) do
-        local body = tostring(macro.body or "")
-        if body:find(spell, 1, true) then
-            local casts = 0
-            for line in body:gmatch("[^\n]+") do
-                local command = line:match("^%s*(/%a+)")
-                if command == "/castsequence" then casts = casts + 2
-                elseif command == "/cast" then casts = casts + 1 end
+        if MacroCasts(macro.body, spell) then
+            local names = ns.MacroSpellNames(macro.body)
+            if #names >= 2 then
+                local set = {}
+                for _, name in ipairs(names) do set[name] = true end
+                return tostring(macro.name), set
             end
-            if casts >= 2 then return tostring(macro.name) end
         end
     end
 end
@@ -293,7 +313,10 @@ function ns.GapText(gap)
 end
 
 local SKIP_EMPTY ={ ["Off hand"] = true, ["Ranged"] = true }
-local LATER_SLOTS = { ["Neck"] = 20, ["Ring 1"] = 20, ["Ring 2"] = 20, ["Trinket 1"] = 30, ["Trinket 2"] = 30, ["Back"] = 15 }
+local LATER_SLOTS = { ["Neck"] = 20, ["Ring 1"] = 20, ["Ring 2"] = 20, ["Trinket 1"] = 30, ["Trinket 2"] = 30, ["Back"] = 15,
+    -- Starting characters have none of these: only expected after a few levels.
+    ["Head"] = 10, ["Shoulder"] = 10, ["Waist"] = 5, ["Wrist"] = 5, ["Hands"] = 5 }
+ns.LATER_SLOTS, ns.SKIP_EMPTY = LATER_SLOTS, SKIP_EMPTY
 
 function ns.Analyze(period)
     period = period or "checkin"
@@ -344,7 +367,17 @@ function ns.Analyze(period)
     -- casts several spells (a /castsequence or rotation macro), the macro
     -- tries it on every press by design and nothing is lost.
     local spell, spellCount = Biggest(now.fails)
-    local rotation = spell and ns.RotationMacroWith(snap, spell)
+    local rotation, inMacro = nil, nil
+    if spell then rotation, inMacro = ns.RotationMacroWith(snap, spell) end
+    -- Only harmless when nearly all the failed casts are that macro's spells.
+    if rotation then
+        local all, mine = 0, 0
+        for name, count in pairs(now.fails) do
+            all = all + count
+            if inMacro[(name:gsub(" %(interrupted%)$", ""))] then mine = mine + count end
+        end
+        if all == 0 or mine / all < 0.8 then rotation = nil end
+    end
     local errorCount, notReady, notReadyFights, namedSpell = 0, 0, 0, false
     for _, pair in ipairs(Sorted(now.errors)) do
         local text, count = pair[1], pair[2]
@@ -543,10 +576,20 @@ end
 function ns.CheckIn()
     local char = ns.Char()
     local last = char.fights and char.fights[#char.fights]
+    char.undoAsk = { char.lastAsk, char.lastAskTime }
     char.lastAsk = last and last.id or char.lastAsk or 0
     char.lastAskTime = date("%H:%M %d %b")
     -- The number on the minimap button starts again from 0.
     if ns.UpdateMinimapButton then pcall(ns.UpdateMinimapButton) end
+end
+
+function ns.UndoCheckIn()
+    local char = ns.Char()
+    if type(char.undoAsk) ~= "table" then return false end
+    char.lastAsk, char.lastAskTime = char.undoAsk[1], char.undoAsk[2]
+    char.undoAsk = nil
+    if ns.UpdateMinimapButton then pcall(ns.UpdateMinimapButton) end
+    return true
 end
 
 function ns.FightsSinceAsk()

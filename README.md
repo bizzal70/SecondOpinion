@@ -15,7 +15,16 @@ Click the spyglass by the minimap (or type `/so`). The window lists:
   - leveling pace (with SessionRecap)
   - where your damage comes from
 
-Pick a period at the top: since your last check-in, this session, or your last 20 fights. **Check in now** starts a new period. **Ask my AI** (right-click the spyglass, or Y on a controller) gives you the report to copy into any AI chat. It's also saved in `WTF\Account\(your account)\SavedVariables\SecondOpinion.lua` after `/reload` or logging out, so you can give the file to an AI from a phone or PC.
+Pick a period at the top: since your last check-in, this session, or your last 20 fights. **Check in now** starts a new period (press it again within a minute to undo).
+
+**Ask my AI** (right-click the spyglass, or Y on a controller) writes the report for your own AI:
+
+1. Press **Save the file**. Your UI reloads so the game can write it (logging out writes it too), and SecondOpinion tells you it's saved.
+2. Tell an AI that can read files on your computer (Claude's desktop app, for one): *"Read `World of Warcraft\_forever_\WTF\Account\(your account)\(a numbered folder)\(First-Last)\SavedVariables\SecondOpinion.lua` and coach me."* In a web chat, upload that file. Or copy the text from the window.
+
+Each character has its own file: the report, its fights and **the last 30 days**, one short dated line per day played (level, fights, damage per second, idle, deaths and who killed you, talents, gear). Your AI uses them to see what's getting better and what isn't. The window shows the trend under **Your character > Last 30 days**.
+
+The first time after updating to 0.6.0, quit and restart the game once (a /reload isn't enough for a new saved file).
 
 | Command | What it does |
 |---|---|
@@ -26,11 +35,13 @@ Pick a period at the top: since your last check-in, this session, or your last 2
 | `/so clear` | Forget this character's fights |
 | `/so errors` | Lua errors SecondOpinion noted, for a bug report |
 
+Key bindings (Options > Key Bindings > AddOns) open the window or Ask my AI, from a key or a controller button.
+
 ## Good to know
 
 - **Forever hides some combat data from addons.** Buffs and your health are hidden during a fight, and the damage meter's numbers are hidden until just after it. SecondOpinion only reports what it could read and never guesses. The report's "What SecondOpinion could read" part lists what the game allowed.
 - **Nothing is sent anywhere.** It's all saved on your own computer, and you decide what to give an AI.
-- **Works with a controller:** the D-pad moves through the window, B closes it and Y is Ask my AI.
+- **Works with a controller:** the D-pad moves through the window, B goes back (or closes it) and Y is Ask my AI (Save the file on the Ask page). Options has **Bigger window** for a handheld screen.
 
 ## More from this author
 

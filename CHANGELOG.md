@@ -1,5 +1,24 @@
 # SecondOpinion
 
+## 0.6.0
+
+**Restart the game once after updating** (quit and start it again; a /reload isn't enough): each character now has its own saved file.
+
+- **The last 30 days, per character.** One short dated line per day you play: level, fights, damage per second, idle, deaths and who killed you, talents and gear. The report gives your AI the whole month plus the trend (damage then and lately, idle, deaths per 10 fights, the enemy that keeps killing you), and asks it what's getting better. In the window: Your character > Last 30 days.
+- **Each character has its own file.** Fights, the snapshot, history and report live in `(First-Last)\SavedVariables\SecondOpinion.lua`. Two characters with the same first name no longer share a record, and the shared file only holds settings. Old records move over by themselves.
+- **Fixed: logging out wiped your gear and talents** from the saved snapshot and report (the game empties the character at logout). The report and snapshot now stay up to date while you play, and logging out leaves them alone.
+- **Fixed: the report left out your newest fights** and listed the rest oldest first. It now has the newest 15, newest first.
+- **Fixed: cast times and channels counted as idle.** A mage casting Frostbolt back to back no longer looks 50% idle; Arcane Missiles, Drain Life and the like are busy until they end; Auto Shot and wand shots don't count as presses. The timeline in the window shows the same.
+- **Fixed: a /reload started a new "This session".** Save the file reloads, so the session went empty right after saving.
+- **Fixed:** a death could be missed when combat ended first; the damage meter could read the next fight after a quick re-pull; time in fights was undercounted in long sessions (more than 60 fights); "not ready" messages were excused when only some came from a rotation macro, and "Seal" matched "Seal of Righteousness"; health regeneration counted as healing power; the death recap in the window could say "from " with no name; the idle count showed green while idle was already a finding.
+- **Save the file says whether it worked**, after the reload. If the game didn't write the file yet (no restart since the update), it says so.
+- **Ask my AI:** clearer steps; which AI apps can read files; the newest 15 fights are in detail. The note to the AI is the file's first line. The report puts the instructions first, then the findings; it tells the AI the player may be on a controller, that stat caps are level-60 targets, and not to push enchants before level 40; bars 7-10 are named as stance and form bars; other classes' account macros are left out; "What SecondOpinion could read" lists only what it couldn't.
+- **Controller:** B leaves the Ask or Options page before closing the window; Y presses Save the file on the Ask page; the text box no longer brings up the on-screen keyboard. New **Bigger window** option. Key bindings to open the window or Ask my AI (Options > Key Bindings > AddOns).
+- **Check in now** explains itself and can be undone for a minute. The minimap number only shows once you've checked in.
+- New characters aren't told to fill head, shoulder, waist, wrist and hand slots at level 1.
+- The details panel scrolls (mouse wheel) when there's more than fits.
+- `/so logtest` checks whether the game lets addons write to its own log files.
+
 ## 0.5.0
 
 - **Ask my AI now saves your report as a file your AI program can read.** Press "Save the file" (it reloads your UI; logging out saves it too), then tell Claude, ChatGPT or any AI program on your computer to read the file the window names: WTF\Account\(your account)\(server)\First-Last\SavedVariables\SecondOpinion.lua. No more copy and paste; the copy box is still there if you want it.

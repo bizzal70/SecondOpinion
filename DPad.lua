@@ -307,7 +307,10 @@ function Pad.Window(window)
         TidyLater()
     end
     state.attach, state.detach = Attach, Detach
-    window.SmartNavigationCloseHandler = function() window:Hide(); return true end
+    window.SmartNavigationCloseHandler = function()
+        if window.padBack and window.padBack() then return true end
+        window:Hide(); return true
+    end
     window:HookScript("OnShow", function()
         if C_Timer and C_Timer.After then C_Timer.After(0, function() pcall(Attach) end) else pcall(Attach) end
     end)

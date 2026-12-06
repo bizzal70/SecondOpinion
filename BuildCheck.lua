@@ -340,6 +340,7 @@ local function Kind(key)
     if key:find("HASTE", 1, true) then return "haste" end
     if key:find("EXPERTISE", 1, true) then return "expertise" end
     if key:find("PENETRATION", 1, true) then return "spellpen" end
+    if key:find("HEALTH", 1, true) then return nil end
     if key:find("HEAL", 1, true) then return "heal" end
     if key:find("SPELL_POWER", 1, true) or key:find("SPELL_DAMAGE", 1, true) or key:find("_DAMAGE_DONE", 1, true) then return "spell" end
     if key:find("ATTACK_POWER", 1, true) then return "ap" end

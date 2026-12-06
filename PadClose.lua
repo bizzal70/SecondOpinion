@@ -42,7 +42,10 @@ function ns.CloseWithPadB(window, name)
     window.padCloseName = name .. "PadClose"
     local close = CreateFrame("Button", window.padCloseName, UIParent)
     close:EnableMouse(false)
-    close:SetScript("OnClick", function() window:Hide() end)
+    close:SetScript("OnClick", function()
+        if window.padBack and window.padBack() then return end
+        window:Hide()
+    end)
     window.padClose = close
     padWindows[#padWindows + 1] = window
     window:HookScript("OnShow", function(self) ns.Try("PadApply", PadApply, self) end)
