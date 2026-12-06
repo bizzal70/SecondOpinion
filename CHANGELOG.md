@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.2.1
+
+- **The controller cursor does less in the background:** it only looks the window over while a controller is in use, and once a second (not four times) while it stays on one button.
+
 ## 0.2.0
 
 - **Rotation macros aren't blamed:** when the spell failing most is in a macro that casts several spells (a /castsequence or rotation macro such as MacroKit's), the "not ready" messages are explained as harmless. The macro tries that spell on every press, so nothing is lost. Before, they were listed as a "Fix first".
