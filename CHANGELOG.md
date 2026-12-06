@@ -1,5 +1,11 @@
 # SecondOpinion
 
+## 0.3.0
+
+- **Crafted upgrades from your own characters.** SecondOpinion looks through the recipes your characters know (recorded by the AltGlance addon) for gear that beats what you wear, and says who can make it, what it changes over your current piece, and what materials it needs. It also lists upgrades a few levels away.
+- **Judged by Wowhead's WoW Forever stat priority for your spec,** taken from your talents (or the build you're closest to, or your class's usual leveling spec before level 10). The report names the spec, the stat order and the Wowhead page, and asks your AI which upgrades to get first.
+- Only recipes your characters already know are included, and only once their profession window has been opened with AltGlance running.
+
 ## 0.2.3
 
 - **The number on the minimap button starts again at 0 when you check in** (it only changed at your next login), and goes up after each fight.

@@ -16,7 +16,7 @@ Please write your assessment in plain words for a player who may be new:
 1. **Top 3 things to change first**, each with why and how.
 2. **Rotation:** the order and timing of their casts, idle time, and failed casts.
 3. **Talents:** the build for their class, level and play style. The "Talent build check" compares them with researched Forever leveling builds (from the TalentMate addon's sources); start from it, and say so if you'd change it.
-4. **Gear:** item levels, stats that suit (or don't suit) them, empty slots, and missing enchants.
+4. **Gear:** item levels, stats that suit (or don't suit) them, empty slots, and missing enchants. Say which of the "Crafted upgrades" their own characters can make are worth asking for first.
 5. **Survival:** their deaths and low-health moments.
 6. **Action bars and macros:** spells they know but don't have on a bar, and macros that would help.
 7. **DPS:** where their damage comes from and what would raise it.
@@ -253,6 +253,14 @@ function ns.BuildReport(fights, top)
     lines[#lines + 1] = "_SecondOpinion " .. tostring(version) .. ", written " .. date("%Y-%m-%d %H:%M") .. "_"
     lines[#lines + 1] = ""
     if char.snapshot then CharacterPart(lines, char.snapshot) end
+    if ns.CraftedPart then
+        local okCheck, check = pcall(ns.BuildCheck)
+        local okCraft, part = pcall(ns.CraftedPart, char.snapshot or {}, okCheck and check or nil)
+        if okCraft and type(part) == "table" then
+            for _, line in ipairs(part) do lines[#lines + 1] = line end
+            lines[#lines + 1] = ""
+        end
+    end
     local okPace, pace, state = pcall(ns.Pace)
     lines[#lines + 1] = "## Leveling pace (from the SessionRecap addon)"
     if okPace and pace then

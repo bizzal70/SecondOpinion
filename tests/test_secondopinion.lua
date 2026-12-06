@@ -417,3 +417,47 @@ local count, kept = 0, SecondOpinionDB.chars["US Alt25"] ~= nil
 for _ in pairs(SecondOpinionDB.chars) do count = count + 1 end
 check(count == 20 and kept and SecondOpinionDB.chars[ns.CharKey()] and not SecondOpinionDB.chars["US Alt1"],
     "only the 20 characters played most recently are kept (" .. count .. ")")
+
+-- Crafted upgrades: your characters' recipes (AltGlance), judged by Wowhead's stat priority.
+check(ns.SpecKey("PRIEST", {}, nil) == "PRIEST/shadow" and ns.SpecKey("PALADIN", { Retribution = 3, Holy = 1 }) == "PALADIN/retribution",
+    "the spec: the tree with the most points, else the usual leveling one")
+check(ns.StatPageURL("PRIEST/holy"):find("priest/discipline/stat%-priority%-pve%-healer$") ~= nil, "Holy Priest uses the Discipline page (Wowhead has none for Holy)")
+check(ns.StatWeights("WARRIOR/fury").dps == 0.9 and ns.StatWeights("PRIEST/shadow").hit == 1, "weapon damage counts for fighters; the first stat counts most")
+local savedItem, savedAlt = C_Item, AltGlanceDB
+local INFO = {
+    [2001] = { "Runed Copper Breastplate", 10, "INVTYPE_CHEST", 4, 3 },   -- mail: a paladin wears it now
+    [2002] = { "Heavy Plate Legs", 10, "INVTYPE_LEGS", 4, 4 },            -- plate: not before 40
+    [2003] = { "Copper Dagger", 5, "INVTYPE_WEAPON", 2, 15 },             -- a paladin can't use daggers
+    [2004] = { "Bronze Helm", 22, "INVTYPE_HEAD", 4, 3 },                 -- level 22: soon
+}
+local STATS = {
+    ["item:2001"] = { ITEM_MOD_STRENGTH_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 3, RESISTANCE0_NAME = 150 },
+    ["item:2002"] = { ITEM_MOD_STRENGTH_SHORT = 9 }, ["item:2003"] = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 9 },
+    ["item:2004"] = { ITEM_MOD_STRENGTH_SHORT = 6 },
+}
+C_Item = {
+    GetItemInfo = function(id)
+        local i = INFO[id]
+        if i then return i[1], "item:" .. id, 2, 20, i[2], "", "", 1, i[3], 0, 0, i[4], i[5] end
+    end,
+    GetItemStats = function(link)
+        if STATS[link] then return STATS[link] end
+        if link:find("Chain Vest", 1, true) then return { ITEM_MOD_STAMINA_SHORT = 2, RESISTANCE0_NAME = 100 } end
+        return {}
+    end,
+}
+AltGlanceDB = { chars = { ["Player-2"] = { name = "Smithy" } }, recipes = { ["Player-2"] = { Blacksmithing = { list = {
+    { out = 2001, reagents = { { n = 6, name = "Copper Bar" } } }, { out = 2002 }, { out = 2003 }, { out = 2004 } } } } } }
+local craftAdded = {}
+local part = ns.CraftedPart({ level = 20, trees = { Retribution = 5 } }, nil, function(...) craftAdded[#craftAdded + 1] = { ... } end)
+local text = table.concat(part, " | ")
+check(text:find("Smithy (Blacksmithing) can make Runed Copper Breastplate for your Chest: +5 Strength, +50 Armor, +1 Stamina over Chain Vest.", 1, true)
+    and text:find("Needs: 6 Copper Bar.", 1, true) and text:find("over Chain Vest", 1, true),
+    "an alt's recipe that beats what you wear, what it changes and what it needs: " .. text)
+check(not text:find("Heavy Plate Legs", 1, true) and not text:find("Copper Dagger", 1, true), "gear your class can't use yet, or ever, is left out")
+check(text:find("Bronze Helm for your Head at level 22", 1, true) ~= nil, "an upgrade a couple of levels away says when")
+check(text:find("Retribution", 1, true) and text:find("paladin/retribution/stat-priority-pve-dps", 1, true), "it says which spec and where the stat order comes from")
+check(#craftAdded == 1 and craftAdded[1][3] == "1 crafted upgrade your characters can make", "and it's in the window's list: " .. tostring(craftAdded[1] and craftAdded[1][3]))
+AltGlanceDB = nil
+check(table.concat(ns.CraftedPart({ level = 20 }, nil), " "):find("Needs the AltGlance addon", 1, true) ~= nil, "without AltGlance, it says what's needed")
+C_Item, AltGlanceDB = savedItem, savedAlt

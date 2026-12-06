@@ -467,6 +467,9 @@ function ns.Analyze(period)
             ("At level %d: %s."):format(level, table.concat(old, ", ")), "Look for upgrades for these first: they're your weakest pieces.")
     end
 
+    -- Gear your characters' professions can make that beats what you wear.
+    if ns.CraftedPart then pcall(ns.CraftedPart, snap, check, Add) end
+
     -- Action bars: spells known but nowhere to press.
     local off = ns.SpellsOffBars(snap)
     if #off > 0 and level >= 6 then
