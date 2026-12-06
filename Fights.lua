@@ -162,7 +162,8 @@ local function ReadMeter(saved, tries)
     ns.Note("meter: seconds until it showed", tostring(tries * 0.5 + 0.5) .. (ns.hiddenSeen > 0 and " (still partly hidden)" or ""))
     saved.meter = meter
     if saved.died then pcall(ReadRecap, saved) end
-    ns.WriteReport()
+    -- The saved report is written at /reload and logout (and by Ask my
+    -- AI), not after every fight: building it reads every fight again.
     if SecondOpinionDB.afterFight then pcall(ns.AfterFightLine, saved) end
     if ns.RefreshWindow then ns.RefreshWindow() end
 end
@@ -239,9 +240,14 @@ frame:SetScript("OnEvent", function(self, event, unit, a2, a3)
 end)
 
 function ns.FightsStart()
-    for _, name in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED",
-            "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED", "UI_ERROR_MESSAGE",
-            "PLAYER_TARGET_CHANGED", "UNIT_HEALTH", "PLAYER_DEAD" }) do
+    for _, name in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UI_ERROR_MESSAGE",
+            "PLAYER_TARGET_CHANGED", "PLAYER_DEAD" }) do
         pcall(frame.RegisterEvent, frame, name)
+    end
+    -- Only your own casts and health: in a group or a busy town these fire
+    -- for every unit around you.
+    for _, name in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_HEALTH" }) do
+        local ok = frame.RegisterUnitEvent and pcall(frame.RegisterUnitEvent, frame, name, "player")
+        if not ok then pcall(frame.RegisterEvent, frame, name) end
     end
 end

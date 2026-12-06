@@ -24,13 +24,37 @@ local function ItemStats(link)
     local fn = (C_Item and C_Item.GetItemStats) or GetItemStats
     local stats = fn and ns.Read("item stats", fn, link)
     if type(stats) ~= "table" then return nil end
-    local parts = {}
+    local parts, seen = {}, {}
     for key, value in pairs(stats) do
-        local label = _G[key] or key
-        parts[#parts + 1] = tostring(value) .. " " .. tostring(label)
+        local label = ns.StatLabel(key)
+        if label and not seen[label] then
+            seen[label] = true
+            parts[#parts + 1] = tostring(value) .. " " .. label
+        end
     end
     table.sort(parts)
     return table.concat(parts, ", ")
+end
+
+-- A stat's name in words: the game's own text when it has one, otherwise
+-- made from the key ("ITEM_MOD_SHADOW_RESISTANCE_SHORT" -> "Shadow
+-- Resistance"), so no raw key reaches the report.
+function ns.StatLabel(key)
+    if type(key) ~= "string" then return nil end
+    local label = _G[key]
+    if type(label) == "string" and label ~= "" and label ~= key then return label end
+    local words = key:gsub("^ITEM_MOD_", ""):gsub("_SHORT$", ""):gsub("_NAME$", "")
+    words = words:lower():gsub("_", " "):gsub("(%a)(%w*)", function(first, rest) return first:upper() .. rest end)
+    return words
+end
+
+-- Names once each, in order (the spellbook lists a spell once per rank).
+function ns.Unique(list)
+    local out, seen = {}, {}
+    for _, name in ipairs(list or {}) do
+        if not seen[name] then seen[name] = true; out[#out + 1] = name end
+    end
+    return out
 end
 
 local function Gear()
@@ -168,7 +192,7 @@ function ns.TakeSnapshot()
     end
     snap.gear = ns.Read("gear", Gear)
     snap.stats = ns.Read("stats", Stats)
-    snap.spells = Spellbook()
+    snap.spells = ns.Unique(Spellbook())
     snap.bars = ns.Read("action bars", Bars)
     snap.macros = ns.Read("macros", Macros)
     ns.Char().snapshot = snap

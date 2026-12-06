@@ -12,6 +12,12 @@ local function Stub()
             assert(not UNKNOWN_EVENTS or not UNKNOWN_EVENTS[ev], "no such event " .. ev)
             self.__events[ev] = true
         end end
+        if k == "RegisterUnitEvent" then return function(self, ev, ...)
+            assert(not UNKNOWN_EVENTS or not UNKNOWN_EVENTS[ev], "no such event " .. ev)
+            local units = {}
+            for _, unit in ipairs({ ... }) do units[unit] = true end
+            self.__events[ev] = units
+        end end
         if k == "UnregisterEvent" then return function(self, ev) self.__events[ev] = nil end end
         -- Enough widget behaviour for the window tests to read back.
         if k == "Show" then return function(self) self.__shown = true end end
@@ -145,7 +151,9 @@ end
 
 function Fire(event, ...)
     for _, f in ipairs(frames) do
-        if f.__events[event] and f.__scripts.OnEvent then f.__scripts.OnEvent(f, event, ...) end
+        local wanted = f.__events[event]
+        if type(wanted) == "table" and not wanted[(...)] then wanted = nil end
+        if wanted and f.__scripts.OnEvent then f.__scripts.OnEvent(f, event, ...) end
     end
 end
 

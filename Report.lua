@@ -45,9 +45,14 @@ end
 
 local function CharacterPart(lines, snap)
     lines[#lines + 1] = "## Character"
-    lines[#lines + 1] = ("- %s, level %s %s %s (%s %s). Recorded %s in %s."):format(
+    -- Forever's realm name can be empty: "(US)", not "(US )".
+    local where = {}
+    for _, part in ipairs({ snap.region, snap.realm }) do
+        if type(part) == "string" and part ~= "" then where[#where + 1] = part end
+    end
+    lines[#lines + 1] = ("- %s, level %s %s %s%s. Recorded %s in %s."):format(
         tostring(snap.name), tostring(snap.level), tostring(snap.race), tostring(snap.class),
-        tostring(snap.region or "?"), tostring(snap.realm or ""), tostring(snap.time), tostring(snap.zone))
+        #where > 0 and (" (" .. table.concat(where, " ") .. ")") or "", tostring(snap.time), tostring(snap.zone))
     if snap.xpMax and snap.xpMax > 0 then
         lines[#lines + 1] = ("- Experience: %d%% of this level. Money: %s."):format(math.floor(snap.xp / snap.xpMax * 100), Money(snap.money))
     end
@@ -87,7 +92,7 @@ local function CharacterPart(lines, snap)
     lines[#lines + 1] = "- " .. table.concat(stats, "; ")
     lines[#lines + 1] = ""
     lines[#lines + 1] = "## Spells known (not passive)"
-    lines[#lines + 1] = "- " .. table.concat(snap.spells or {}, ", ")
+    lines[#lines + 1] = "- " .. table.concat(ns.Unique(snap.spells), ", ")
     lines[#lines + 1] = ""
     lines[#lines + 1] = "## Action bars"
     local bars, onBar = {}, {}
@@ -101,7 +106,7 @@ local function CharacterPart(lines, snap)
         if bars[bar] then lines[#lines + 1] = ("- Bar %d: %s"):format(bar, table.concat(bars[bar], ", ")) end
     end
     local missing = {}
-    for _, spell in ipairs(snap.spells or {}) do
+    for _, spell in ipairs(ns.Unique(snap.spells)) do
         if not onBar[spell] then missing[#missing + 1] = spell end
     end
     lines[#lines + 1] = "- Known spells not on any bar (some may be in macros): " .. (#missing > 0 and table.concat(missing, ", ") or "none")
@@ -114,16 +119,27 @@ local function CharacterPart(lines, snap)
     lines[#lines + 1] = ""
 end
 
+-- A name worth printing: not nil and not empty.
+local function Named(text)
+    return type(text) == "string" and text ~= "" and text or nil
+end
+
+-- Lines that are always worth a line even at nothing; the rest are left
+-- out at zero ("Healing done 0" says nothing).
+local SHOW_ZERO = { DamageDone = true, DamageTaken = true }
+
 local function MeterLine(meter, kind, label)
     local m = meter and meter[kind]
     if not m or not m.total then return nil end
-    local text = ("%s %s (%s per second)"):format(label, Number(m.total), Number(m.perSecond))
+    if m.total == 0 and not SHOW_ZERO[kind] then return nil end
+    local text = label .. " " .. Number(m.total) ..
+        ((type(m.perSecond) == "number" and m.perSecond > 0) and (" (" .. Number(m.perSecond) .. " per second)") or "")
     if m.spells and #m.spells > 0 then
         local parts = {}
         for index, spell in ipairs(m.spells) do
             if index > 8 then break end
             local share = m.total and m.total > 0 and spell.total and math.floor(spell.total / m.total * 100 + 0.5)
-            parts[#parts + 1] = tostring(spell.spell) .. (spell.from and (" from " .. spell.from) or "") ..
+            parts[#parts + 1] = tostring(spell.spell) .. (Named(spell.from) and (" from " .. spell.from) or "") ..
                 " " .. Number(spell.total) .. (share and (" (" .. share .. "%)") or "") ..
                 (spell.avoidable and ", avoidable" or "") .. (spell.deadly and ", deadly" or "")
         end
@@ -193,7 +209,7 @@ local function FightsPart(lines, fights)
             local hits = {}
             for _, hit in ipairs(f.recap) do
                 hits[#hits + 1] = ("%ss before: %s%s %s%s"):format(Number(hit.before), tostring(hit.spell or "hit"),
-                    hit.from and (" from " .. hit.from) or "", Number(hit.amount),
+                    Named(hit.from) and (" from " .. hit.from) or "", Number(hit.amount),
                     hit.health and (" (health then " .. Number(hit.health) .. ")") or "")
             end
             lines[#lines + 1] = "- Death recap (last hits): " .. table.concat(hits, "; ")

@@ -62,8 +62,21 @@ function ns.Char()
     if not char then
         char = { fights = {} }
         SecondOpinionDB.chars[key] = char
+        ns.ForgetOldChars(key)
     end
     return char
+end
+
+-- Each character keeps up to 60 fights: keep the 20 characters played most
+-- recently, so the saved file doesn't grow with every alt ever made.
+ns.MAX_CHARS = 20
+function ns.ForgetOldChars(keep)
+    local list = {}
+    for key, char in pairs(SecondOpinionDB.chars or {}) do
+        if key ~= keep then list[#list + 1] = { key = key, at = type(char) == "table" and char.playedAt or 0 } end
+    end
+    table.sort(list, function(a, b) return a.at > b.at end)
+    for index = ns.MAX_CHARS, #list do SecondOpinionDB.chars[list[index].key] = nil end
 end
 
 local frame = CreateFrame("Frame")
@@ -77,6 +90,7 @@ frame:SetScript("OnEvent", function(self, event, arg)
         local char = ns.Char()
         -- "This session": the fights since this login.
         char.sessions = (char.sessions or 0) + 1
+        char.playedAt = time and time() or 0
         ns.session = char.sessions
         ns.FightsStart()
         if C_Timer then

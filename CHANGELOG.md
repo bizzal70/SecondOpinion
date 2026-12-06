@@ -1,5 +1,25 @@
 # SecondOpinion
 
+## 0.2.0
+
+- **Rotation macros aren't blamed:** when the spell failing most is in a macro that casts several spells (a /castsequence or rotation macro such as MacroKit's), the "not ready" messages are explained as harmless. The macro tries that spell on every press, so nothing is lost. Before, they were listed as a "Fix first".
+- **Failed casts are counted plainly:** the spell that failed most is named once, with its own count ("Judgement failed most often: 43 failed casts"). Before, a number appeared next to the error count that didn't match it.
+- **One odd fight no longer skews idle time and slow starts:**
+  - Fights where you cast nothing at all (hit while looting or walking) are left out of idle time.
+  - So is the wait before a first spell that came over 10 seconds in; that counts under slow starts instead.
+  - "Slow starts" uses the middle fight, not the average.
+  - Each finding says what it left out.
+- **Damage down against tougher enemies isn't a finding:** if your enemies are now 3 or more levels closer to yours than before, the summary says so ("your enemies are now about 1 level below yours, 8 levels below before"). Before, this was listed as a drop to fix.
+- **Cleaner report:**
+  - Stats read "Shadow Resistance", not the game's raw ITEM_MOD key, and a stat isn't listed twice.
+  - No "(US )" when the realm name is empty.
+  - A spell known at two ranks is listed once.
+  - No "from" with an empty name.
+  - Healing and interrupts at zero and "? per second" are left out.
+- **Lighter in fights:** only your own casts and health are listened to, not every unit around you. The saved report is written at /reload, logout and Ask my AI, not after every fight.
+- **Saved data stays small:** fights are kept for the 20 characters you played most recently.
+- **Errors from other addons cost less:** when another addon errors over and over, SecondOpinion no longer reads the full error trace each time.
+
 ## 0.1.0
 
 The first version: a second opinion on how you play World of Warcraft: Forever.

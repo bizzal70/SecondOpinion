@@ -254,3 +254,126 @@ check(found:find("Only 1% of your play time is fighting", 1, true) or found:find
 SlashCmdList.SECONDOPINION("ask")
 check(SecondOpinionDB.report:find("## Leveling pace (from the SessionRecap addon)", 1, true) and SecondOpinionDB.report:find("6000 an hour", 1, true), "the report has the leveling pace")
 check(AllTexts():find("Leveling pace", 1, true), "the window lists the leveling pace under Your character")
+
+-- Other units' casts don't reach the recorder (registered for the player only).
+local castsBefore = #char.fights
+IN_COMBAT = true
+Fire("PLAYER_REGEN_DISABLED")
+Fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "a", 1)
+Fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate3", "a", 1)
+Wait(5)
+IN_COMBAT = false
+Fire("PLAYER_REGEN_ENABLED")
+for _ = 1, 6 do RunAfters() end
+check(#char.fights[#char.fights].casts == 0, "casts by party members and nameplates aren't counted as yours")
+
+-- The saved report isn't rebuilt after every fight, only at /reload, logout or Ask my AI.
+SecondOpinionDB.report = "old"
+Fight({})
+check(SecondOpinionDB.report == "old", "a fight doesn't rebuild the saved report")
+Fire("PLAYER_LOGOUT")
+check(SecondOpinionDB.report ~= "old" and SecondOpinionDB.report:find("SecondOpinion report", 1, true), "logging out (or /reload) writes it")
+
+-- A rotation macro's "not ready" presses are explained, not blamed.
+ns.Char().fights = {}
+MACROS[2] = { name = "Ret Rotation", icon = 1, body = "#showtooltip Judgement\n/castsequence reset=combat Seal of Righteousness, Holy Strike\n/cast Judgement" }
+pcall(ns.TakeSnapshot)
+local function NotReadyFight()
+    IN_COMBAT = true
+    Fire("PLAYER_REGEN_DISABLED")
+    Wait(0.5); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 1)
+    for _ = 1, 3 do Fire("UI_ERROR_MESSAGE", 50, "Spell is not ready yet."); Fire("UNIT_SPELLCAST_FAILED", "player", "a", 2) end
+    Wait(1.5); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 2)
+    Wait(1.5)
+    IN_COMBAT = false
+    Fire("PLAYER_REGEN_ENABLED")
+    for _ = 1, 6 do RunAfters() end
+end
+NotReadyFight(); NotReadyFight()
+local r = ns.Analyze("recent")
+local rotationText = ""
+for _, finding in ipairs(r.findings) do rotationText = rotationText .. finding.level .. ": " .. finding.title .. ": " .. (finding.saw or "") .. " | " end
+check(rotationText:find("good: Your Ret Rotation macro's \"not ready\" messages are harmless", 1, true)
+    and not rotationText:find("presses failed: pressed before it was ready", 1, true),
+    "not-ready presses from a rotation macro are explained as harmless: " .. rotationText)
+check(rotationText:find("mostly Judgement (6 failed casts)", 1, true), "with the spell's own failed-cast count: " .. rotationText)
+MACROS[2] = nil
+pcall(ns.TakeSnapshot)
+r = ns.Analyze("recent")
+rotationText = ""
+for _, finding in ipairs(r.findings) do rotationText = rotationText .. finding.title .. ": " .. (finding.saw or "") .. " | " end
+check(rotationText:find("6 presses failed: pressed before it was ready", 1, true)
+    and rotationText:find("Judgement failed most often: 6 failed casts", 1, true),
+    "without such a macro they're a finding, with the count named plainly: " .. rotationText)
+
+-- Idle time and slow starts aren't swung by one odd fight.
+ns.Char().fights = {}
+local function Quick(firstAt, length)
+    IN_COMBAT = true
+    Fire("PLAYER_REGEN_DISABLED")
+    if firstAt then
+        Wait(firstAt); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 1)
+        Wait(1.5); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 2)
+        Wait(length - firstAt - 1.5)
+    else
+        Wait(length)
+    end
+    IN_COMBAT = false
+    Fire("PLAYER_REGEN_ENABLED")
+    for _ = 1, 6 do RunAfters() end
+end
+Quick(0.5, 4); Quick(0.6, 4); Quick(0.4, 4); Quick(40, 43); Quick(nil, 10)
+local t = ns.Totals(ns.Char().fights)
+check(t.noCast == 1 and t.lateStarts == 1, "a fight with no casts and one with a 40-second first cast are recognised")
+check(t.idlePct < 50, "they don't swamp idle time (" .. t.idlePct .. "%)")
+check(t.medianFirst and t.medianFirst < 1, "the typical first spell is the middle fight's, not the average (" .. tostring(t.medianFirst) .. ")")
+r = ns.Analyze("recent")
+for _, finding in ipairs(r.findings) do
+    if finding.title:find("^Idle") then check(finding.saw:find("Left out: 1 fight where you cast nothing at all", 1, true), "idle says what it left out: " .. finding.saw) end
+end
+
+-- Damage down against much tougher enemies is explained, not a finding.
+local early, late = {}, {}
+for i = 1, 20 do early[i] = { duration = 10, casts = { { t = 0, spell = "Judgement" }, { t = 2, spell = "Holy Strike" } }, idle = 2, level = 13, enemies = { "Mangy Wolf (level 5)" }, meter = { DamageDone = { total = 300 } }, id = i } end
+for i = 1, 20 do late[i] = { duration = 10, casts = { { t = 0, spell = "Judgement" }, { t = 2, spell = "Holy Strike" } }, idle = 2, level = 14, enemies = { "Riverpaw Gnoll (level 13)" }, meter = { DamageDone = { total = 190 } }, id = 20 + i } end
+local list = {}
+for _, f in ipairs(early) do list[#list + 1] = f end
+for _, f in ipairs(late) do list[#list + 1] = f end
+ns.Char().fights = list
+r = ns.Analyze("recent")
+local downFinding = false
+for _, finding in ipairs(r.findings) do if finding.title:find("Damage per second down", 1, true) then downFinding = true end end
+check(not downFinding and r.dpsNote and r.dpsNote:find("1 level below yours (8 levels below before)", 1, true),
+    "lower damage against enemies 7 levels tougher is explained instead: " .. tostring(r.dpsNote))
+check(ns.FindingsText(r):find("so lower damage a second is expected", 1, true), "and the summary line says so")
+for _, f in ipairs(late) do f.enemies = { "Mangy Wolf (level 6)" }; f.level = 13 end
+r = ns.Analyze("recent")
+downFinding = false
+for _, finding in ipairs(r.findings) do if finding.title:find("Damage per second down", 1, true) then downFinding = true end end
+check(downFinding, "against the same enemies it's still a finding")
+
+-- The report's small print.
+check(ns.StatLabel("ITEM_MOD_SHADOW_RESISTANCE_SHORT") == "Shadow Resistance", "a stat key the game has no text for becomes words")
+ITEM_MOD_STAMINA_SHORT = "Stamina"
+check(ns.StatLabel("ITEM_MOD_STAMINA_SHORT") == "Stamina", "the game's own text is used when there is one")
+BOOK[2][#BOOK[2] + 1] = "Holy Light"
+pcall(ns.TakeSnapshot)
+local report = ns.BuildReport(ns.Char().fights)
+check(report:find("(US)", 1, true) and not report:find("(US )", 1, true), "an empty realm name leaves no gap: (US)")
+local _, lights = report:match("## Spells known %(not passive%)\n%- ([^\n]*)"):gsub("Holy Light", "")
+check(lights == 1, "a spell known at two ranks is listed once")
+ns.Char().fights = { { duration = 10, casts = {}, idle = 9, level = 14, enemies = {}, id = 1,
+    meter = { DamageDone = { total = 50, perSecond = 5, spells = { { spell = "Attack", total = 50, from = "" } } },
+              HealingDone = { total = 0 }, Interrupts = { total = 0 }, DamageTaken = { total = 0 } } } }
+report = ns.BuildReport(ns.Char().fights)
+check(not report:find("from  ", 1, true) and report:find("Attack 50 (100%)", 1, true), "no empty source name: " .. (report:match("Damage done[^\n]*") or "?"))
+check(not report:find("Healing done", 1, true) and not report:find("Interrupts 0", 1, true), "healing and interrupts at nothing are left out")
+check(report:find("Damage taken 0", 1, true) and not report:find("? per second", 1, true), "damage taken stays, with no '? per second'")
+
+-- Old characters are forgotten past 20.
+for i = 1, 25 do SecondOpinionDB.chars["US Alt" .. i] = { fights = {}, playedAt = i } end
+ns.ForgetOldChars(ns.CharKey())
+local count, kept = 0, SecondOpinionDB.chars["US Alt25"] ~= nil
+for _ in pairs(SecondOpinionDB.chars) do count = count + 1 end
+check(count == 20 and kept and SecondOpinionDB.chars[ns.CharKey()] and not SecondOpinionDB.chars["US Alt1"],
+    "only the 20 characters played most recently are kept (" .. count .. ")")

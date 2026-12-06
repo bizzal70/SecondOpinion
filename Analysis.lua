@@ -79,18 +79,79 @@ function ns.PeriodFights(period)
     return now, before
 end
 
+local GCD = 1.5
+-- A first spell this late means you weren't fighting back yet (looting,
+-- eating, walking): that wait counts under slow starts, not idle time.
+local LATE_START = 10
+
+local function Median(list)
+    if #list == 0 then return nil end
+    local sorted = {}
+    for i, v in ipairs(list) do sorted[i] = v end
+    table.sort(sorted)
+    local mid = math.floor((#sorted + 1) / 2)
+    if #sorted % 2 == 0 then return (sorted[mid] + sorted[mid + 1]) / 2 end
+    return sorted[mid]
+end
+ns.Median = Median
+
+-- The longest stretch with nothing cast after the first spell of a fight.
+local function LongestStall(f)
+    local casts = f.casts or {}
+    if #casts == 0 then return nil end
+    local longest, previous = 0, math.max(casts[1].t or 0, 0)
+    for i = 2, #casts do
+        local at = math.max(casts[i].t or 0, 0)
+        if at - previous > longest then longest = at - previous end
+        previous = at
+    end
+    if not f.died and f.duration and f.duration - previous > longest then longest = f.duration - previous end
+    return longest
+end
+
+-- Enemy levels against yours, from "Mangy Wolf (level 5)": the average of
+-- (enemy - you) in a fight, or nil when no level is known.
+local function LevelGap(f)
+    local mine, sum, count = tonumber(f.level), 0, 0
+    if not mine then return nil end
+    for _, enemy in ipairs(f.enemies or {}) do
+        local level = tonumber(tostring(enemy):match("%(level (%d+)"))
+        if level then sum, count = sum + level - mine, count + 1 end
+    end
+    return count > 0 and sum / count or nil
+end
+ns.LevelGap = LevelGap
+
 local function Totals(fights)
     local t = { fights = 0, all = #fights, time = 0, idle = 0, deaths = 0, damage = 0, damageTime = 0,
-        firstCast = 0, firstCount = 0, errors = {}, errorFights = {}, fails = {}, avoidable = 0, taken = 0,
-        avoidFrom = {}, bySpell = {}, healing = 0 }
+        firstCast = 0, firstCount = 0, firsts = {}, noCast = 0, lateStarts = 0, errors = {}, errorFights = {}, fails = {}, avoidable = 0, taken = 0,
+        avoidFrom = {}, bySpell = {}, healing = 0, gap = 0, gapCount = 0 }
     for _, f in ipairs(fights) do
         if f.died then t.deaths = t.deaths + 1; t.lastDeath = t.lastDeath or f end
         if not Tiny(f) then
             t.fights = t.fights + 1
-            t.time = t.time + (f.duration or 0)
-            t.idle = t.idle + (f.idle or 0)
-            if f.firstCast then t.firstCast = t.firstCast + f.firstCast; t.firstCount = t.firstCount + 1 end
-            if not t.idlest or (f.idle or 0) > (t.idlest.idle or 0) then t.idlest = f end
+            if #(f.casts or {}) == 0 then
+                -- Nothing cast at all (hit while doing something else): not
+                -- a rotation to judge.
+                t.noCast = t.noCast + 1
+            else
+                local time, idle = f.duration or 0, f.idle or 0
+                if f.firstCast and f.firstCast > LATE_START then
+                    t.lateStarts = t.lateStarts + 1
+                    time = math.max(time - f.firstCast + GCD, 0)
+                    idle = math.max(idle - (f.firstCast - GCD), 0)
+                end
+                t.time = t.time + time
+                t.idle = t.idle + idle
+                local stall = LongestStall(f) or 0
+                if not t.idlest or idle > t.idlestIdle then t.idlest, t.idlestIdle, t.stall = f, idle, stall end
+            end
+            if f.firstCast then
+                t.firstCast = t.firstCast + f.firstCast; t.firstCount = t.firstCount + 1
+                t.firsts[#t.firsts + 1] = f.firstCast
+            end
+            local gap = LevelGap(f)
+            if gap then t.gap, t.gapCount = t.gap + gap, t.gapCount + 1 end
         end
         for text, n in pairs(f.errors or {}) do
             t.errors[text] = (t.errors[text] or 0) + n
@@ -118,6 +179,8 @@ local function Totals(fights)
     end
     t.dps = t.damageTime > 0 and t.damage / t.damageTime or nil
     t.idlePct = Pct(t.idle, t.time)
+    t.medianFirst = Median(t.firsts)
+    t.levelGap = t.gapCount > 0 and t.gap / t.gapCount or nil
     return t
 end
 ns.Totals = Totals
@@ -159,7 +222,32 @@ function ns.SpellsOffBars(snap)
     return off
 end
 
-local SKIP_EMPTY = { ["Off hand"] = true, ["Ranged"] = true }
+-- The name of a macro that casts `spell` along with other spells (a
+-- /castsequence, or several /cast lines): a rotation macro, which tries
+-- every spell in it on each press. nil if there's none.
+function ns.RotationMacroWith(snap, spell)
+    for _, macro in ipairs(snap and snap.macros or {}) do
+        local body = tostring(macro.body or "")
+        if body:find(spell, 1, true) then
+            local casts = 0
+            for line in body:gmatch("[^\n]+") do
+                local command = line:match("^%s*(/%a+)")
+                if command == "/castsequence" then casts = casts + 2
+                elseif command == "/cast" then casts = casts + 1 end
+            end
+            if casts >= 2 then return tostring(macro.name) end
+        end
+    end
+end
+
+-- "2 levels below", "about", "3 levels above" for an average level gap.
+function ns.GapText(gap)
+    local whole = math.floor(math.abs(gap) + 0.5)
+    if whole == 0 then return "level with" end
+    return ("%d level%s %s"):format(whole, whole == 1 and "" or "s", gap < 0 and "below" or "above")
+end
+
+local SKIP_EMPTY ={ ["Off hand"] = true, ["Ranged"] = true }
 local LATER_SLOTS = { ["Neck"] = 20, ["Ring 1"] = 20, ["Ring 2"] = 20, ["Trinket 1"] = 30, ["Trinket 2"] = 30, ["Back"] = 15 }
 
 function ns.Analyze(period)
@@ -177,40 +265,73 @@ function ns.Analyze(period)
 
     -- Rotation: idle time, slow starts, failed presses.
     if n >= 2 then
-        if now.idlePct >= 15 then
+        -- What was left out of idle time, said plainly.
+        local leftOut = {}
+        if now.noCast > 0 then
+            leftOut[#leftOut + 1] = ("%d fight%s where you cast nothing at all"):format(now.noCast, now.noCast == 1 and "" or "s")
+        end
+        if now.lateStarts > 0 then
+            leftOut[#leftOut + 1] = ("the wait before a first spell that came over %d seconds in (%d fight%s, under slow starts)"):format(
+                LATE_START, now.lateStarts, now.lateStarts == 1 and "" or "s")
+        end
+        local note = #leftOut > 0 and (" Left out: " .. table.concat(leftOut, "; ") .. ".") or ""
+        if now.time > 0 and now.idlePct >= 15 then
             Add(now.idlePct >= 25 and "fix" or "worth", "Rotation",
                 ("Idle %d%% of fight time"):format(now.idlePct),
-                ("In %d fights, %s of %s seconds passed with nothing cast (counting a global cooldown after each cast as busy). The longest stall was %ss."):format(
-                    n, Fmt(now.idle), Fmt(now.time), Fmt(now.idlest and now.idlest.longestGap)),
+                ("%s of %s seconds of fighting passed with nothing cast (counting a global cooldown after each cast as busy). The longest stall after a first spell was %ss.%s"):format(
+                    Fmt(now.idle), Fmt(now.time), Fmt(now.stall), note),
                 "Between your big spells, keep pressing your main attack or filler. If you're waiting on cooldowns, a one-button rotation macro (MacroKit) keeps something going.",
                 now.idlest)
-        elseif before.fights >= 2 and before.idlePct - now.idlePct >= 5 then
+        elseif before.fights >= 2 and before.time > 0 and before.idlePct - now.idlePct >= 5 then
             Add("good", "Rotation", ("Idle time down to %d%%"):format(now.idlePct),
                 ("It was %d%% in the fights before."):format(before.idlePct), "Keep it up.")
         end
-        if now.firstCount >= 2 and now.firstCast / now.firstCount > 2 then
-            Add("worth", "Rotation", ("Slow starts: first spell at %.1fs"):format(now.firstCast / now.firstCount),
-                ("On average your first spell landed %.1f seconds into a fight, over %d fights."):format(now.firstCast / now.firstCount, now.firstCount),
+        -- The middle fight, not the average: one fight where you were
+        -- looting when hit would otherwise make every start look slow.
+        if now.firstCount >= 2 and now.medianFirst and (now.medianFirst > 2 or now.lateStarts * 3 >= now.firstCount) then
+            local late = now.lateStarts > 0 and (" In %d of them it came over %d seconds in: when something attacks you, fight back straight away."):format(now.lateStarts, LATE_START) or ""
+            Add("worth", "Rotation", ("Slow starts: first spell at %.1fs in a typical fight"):format(now.medianFirst),
+                ("In the middle fight of %d, your first spell landed %.1f seconds in.%s"):format(now.firstCount, now.medianFirst, late),
                 "Open with a spell as you pull, or just before: a ranged opener, a charge, or your seal.")
         end
     end
-    local errorCount = 0
+    -- "Not ready" presses: when the spell failing most is in a macro that
+    -- casts several spells (a /castsequence or rotation macro), the macro
+    -- tries it on every press by design and nothing is lost.
+    local spell, spellCount = Biggest(now.fails)
+    local rotation = spell and ns.RotationMacroWith(snap, spell)
+    local errorCount, notReady, notReadyFights, namedSpell = 0, 0, 0, false
     for _, pair in ipairs(Sorted(now.errors)) do
         local text, count = pair[1], pair[2]
         errorCount = errorCount + count
-        if count >= 3 and #out.findings < 12 then
-            local lower, plain, todo = text:lower(), text, "Check what the message means and press it at a better moment."
+        local lower, plain, todo = text:lower(), text, "Check what the message means and press it at a better moment."
+        local ready = lower:find("not ready", 1, true) or lower:find("can't do that yet", 1, true)
+        if rotation and ready then
+            notReady = notReady + count
+            notReadyFights = math.max(notReadyFights, now.errorFights[text] or 0)
+        elseif count >= 3 and #out.findings < 12 then
             for _, rule in ipairs(ERRORS) do
                 if lower:find(rule[1], 1, true) then plain, todo = rule[2], rule[3]; break end
             end
-            local spell, spellCount = Biggest(now.fails)
             local inFights = now.errorFights[text] or 0
+            -- The failed-cast count comes from the game's "cast failed"
+            -- events, not from this message, so it's named once, as its own number.
+            local most = ""
+            if spell and not namedSpell then
+                namedSpell = true
+                most = (" Across these fights %s failed most often: %d failed casts (with any message)."):format(spell, spellCount)
+            end
             Add((count >= 6 or inFights * 2 >= #fights) and "fix" or "worth", "Rotation",
                 ("%d presses failed: %s"):format(count, plain),
-                ("The game said \"%s\" %d times, in %d of %d fights.%s"):format(text, count, inFights, #fights,
-                    spell and ((" The spell that failed most was %s (%d)."):format(spell, spellCount)) or ""),
+                ("The game said \"%s\" %d times, in %d of %d fights.%s"):format(text, count, inFights, #fights, most),
                 todo, FightWith(fights, text))
         end
+    end
+    if notReady > 0 then
+        Add("good", "Rotation", ("Your %s macro's \"not ready\" messages are harmless"):format(rotation),
+            ("The game said a spell wasn't ready %d times, mostly %s (%d failed casts). Your %s macro tries %s on every press, so when it's cooling down the game says so, and the rest of the macro still runs: nothing is lost."):format(
+                notReady, spell, spellCount, rotation, spell),
+            "Keep pressing the macro. If the red messages bother you, MacroKit can hide them.")
     end
     if n >= 3 and errorCount == 0 then
         Add("good", "Rotation", "No failed presses", ("Not one failed cast in %d fights."):format(n), "Clean.")
@@ -223,9 +344,18 @@ function ns.Analyze(period)
             Add("good", "Damage", ("Damage per second up %d%%"):format(change),
                 ("%s a second now, %s in the fights before."):format(Fmt(now.dps), Fmt(before.dps)), "Whatever changed, it worked.")
         elseif change <= -10 then
-            Add("worth", "Damage", ("Damage per second down %d%%"):format(-change),
-                ("%s a second now, %s in the fights before. Tougher or more enemies at once can explain it."):format(Fmt(now.dps), Fmt(before.dps)),
-                "Compare the damage by spell in a fight from each: a spell that used to do a big share and now doesn't is the place to look.")
+            -- Like with like: enemies much nearer your level (or above it)
+            -- than before have more health and armor, so the same play does
+            -- less damage a second.
+            local tougher = now.levelGap and before.levelGap and now.levelGap - before.levelGap >= 3
+            if tougher then
+                out.dpsNote = ("your enemies are now about %s yours (%s before), so lower damage a second is expected"):format(
+                    ns.GapText(now.levelGap), ns.GapText(before.levelGap))
+            else
+                Add("worth", "Damage", ("Damage per second down %d%%"):format(-change),
+                    ("%s a second now, %s in the fights before, against enemies of about the same level. More enemies at once can explain it."):format(Fmt(now.dps), Fmt(before.dps)),
+                    "Compare the damage by spell in a fight from each: a spell that used to do a big share and now doesn't is the place to look.")
+            end
         end
     end
     if now.avoidable > 0 then
@@ -325,10 +455,10 @@ function ns.FindingsText(a)
     if now.all == 0 then
         lines[#lines + 1] = "- No fights in this period yet."
     else
-        lines[#lines + 1] = ("- %d fights (%d long enough to judge), %ss in combat, %d deaths. Damage per second %s%s. Idle %d%%%s."):format(
+        lines[#lines + 1] = ("- %d fights (%d long enough to judge), %ss fighting, %d deaths. Damage per second %s%s. Idle %d%%%s."):format(
             now.all, now.fights, Fmt(now.time), now.deaths, Fmt(now.dps),
-            before.dps and (" (before: " .. Fmt(before.dps) .. ")") or "", now.idlePct,
-            before.fights > 0 and (" (before: " .. before.idlePct .. "%)") or "")
+            before.dps and (" (before: " .. Fmt(before.dps) .. (a.dpsNote and ("; " .. a.dpsNote) or "") .. ")") or "", now.idlePct,
+            before.fights > 0 and before.time > 0 and (" (before: " .. before.idlePct .. "%)") or "")
     end
     local heads = { fix = "Fix first", worth = "Worth doing", good = "Going well" }
     local last
