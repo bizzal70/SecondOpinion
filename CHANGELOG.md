@@ -1,5 +1,10 @@
 # SecondOpinion
 
+## 0.8.3
+
+- **Waiting on cooldowns isn't idle.** SecondOpinion learns each spell's cooldown from your own fights. When every cooldown spell you use is cooling down and you have no filler to press (a Retribution paladin at 15 with Judgement and Holy Strike, say), those seconds no longer count as idle. A fight's details show them separately, and a "Your pauses are mostly cooldowns" note explains them. Fights already saved are counted again when you log in, and "Did it help?" verdicts are judged again.
+- **Head and shoulders when Forever has them.** Wowhead's Forever item lists have almost no helmets before level 20 and shoulders from about 17. Empty head and shoulder slots are now flagged from 20 and 18, not from 10. The daily line counts empty slots the same way.
+
 ## 0.8.2
 
 - **One "Did it help?" for changes made together.** A talent point, a plan step and a check-in that start within a few fights of each other are judged on the same fights, so they now show as one item on the advice list and the Results page, instead of three with the same numbers.

@@ -88,7 +88,11 @@ function ns.NoteDay(snap, a)
         if type(snap.gear) == "table" then
             local empty, levels, n = 0, 0, 0
             for _, piece in ipairs(snap.gear) do
-                if piece.empty then empty = empty + 1
+                if piece.empty then
+                    -- Only slots worth filling at this level, as the advice counts them.
+                    if not (ns.SKIP_EMPTY or {})[piece.slot] and (snap.level or 0) >= ((ns.LATER_SLOTS or {})[piece.slot] or 0) then
+                        empty = empty + 1
+                    end
                 elseif tonumber(piece.level) then levels = levels + piece.level; n = n + 1 end
             end
             day.emptySlots = empty

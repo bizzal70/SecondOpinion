@@ -787,3 +787,28 @@ do
     SecondOpinionPlan = nil
     CLOCK = clockWas
 end
+
+-- 0.8.3: waiting on cooldowns isn't idle; head and shoulders come later.
+do
+    local function F(extra)
+        local casts = { { t = 0, spell = "Judgement" }, { t = 1.5, spell = "Holy Strike" }, { t = 10, spell = "Judgement" }, { t = 11.5, spell = "Holy Strike" } }
+        for _, c in ipairs(extra or {}) do casts[#casts + 1] = c end
+        table.sort(casts, function(a, b) return a.t < b.t end)
+        return { casts = casts, fails = { Judgement = 2, ["Holy Strike"] = 1 }, duration = 14 }
+    end
+    local history = { F(), F(), F(), F() }
+    local cds = ns.Cooldowns(history)
+    check(cds["Judgement"] == 10 and cds["Holy Strike"] == 10, "cooldowns are learned from your own fights: " .. tostring(cds["Judgement"]) .. ", " .. tostring(cds["Holy Strike"]))
+    local short = { casts = { { t = 0, spell = "Judgement" }, { t = 1.5, spell = "Holy Strike" } }, duration = 9, idle = 6 }
+    local waiting, names = ns.Waiting(short, cds)
+    check(waiting and math.abs(waiting - 6) < 0.05 and names and #names == 2, "both cooling down after the opener: all of the rest is waiting, not idle (" .. tostring(waiting) .. ")")
+    ns.TakeOutWaiting(short, cds)
+    check(short.idle == 0 and short.idleAll == 6 and short.waiting > 5.9, "the waiting is taken out of the fight's idle, the whole kept")
+    check(ns.TakeOutWaiting(short, cds) == 0 and short.idle == 0, "only once")
+    local filler = { casts = { { t = 0, spell = "Judgement" }, { t = 2, spell = "Frostbolt" }, { t = 4, spell = "Frostbolt" }, { t = 6, spell = "Frostbolt" } }, duration = 12, idle = 4.5 }
+    check(ns.Waiting(filler, cds) == 0, "with a filler spell to press, a pause is still idle")
+    local readyAgain = { casts = { { t = 0, spell = "Judgement" }, { t = 1.5, spell = "Holy Strike" } }, duration = 20, idle = 15 }
+    local w = ns.Waiting(readyAgain, cds)
+    check(w > 6.9 and w < 7.1, "once Judgement is ready again, the pause counts as idle (" .. tostring(w) .. ")")
+    check(ns.LATER_SLOTS["Head"] == 20 and ns.LATER_SLOTS["Shoulder"] == 18, "head from 20 and shoulders from 18, as Forever's items allow")
+end

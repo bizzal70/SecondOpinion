@@ -177,6 +177,19 @@ local function Judge(e)
     return { text = head .. ": " .. table.concat(parts, ", ") .. ".", mood = mood }, #after
 end
 
+-- Judge the judged experiments again (their fights' idle changed in
+-- 0.8.3), where their fights are still kept.
+function ns.Rejudge()
+    for _, e in ipairs(ns.Char().experiments or {}) do
+        if e.verdict then
+            local verdict = Judge(e)
+            if verdict and not verdict.text:find("^Not enough") then
+                e.verdict, e.mood = verdict.text, verdict.mood
+            end
+        end
+    end
+end
+
 -- Every experiment, judged where it can be: { e, verdict, count }.
 function ns.Experiments()
     local list = {}

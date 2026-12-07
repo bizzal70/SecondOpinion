@@ -23,6 +23,134 @@ local function IsAuto(id)
     return false
 end
 
+---------------------------------------------------------------------------
+-- Waiting on cooldowns (0.8.3). A Retribution paladin at level 15 has two
+-- spells worth pressing, Judgement and Holy Strike, each on a ten-second
+-- cooldown: once both are cast there is nothing to press until one is
+-- back, and auto-attack does the work. That isn't idle time to fix, so it
+-- is taken out of a fight's idle and kept as f.waiting.
+---------------------------------------------------------------------------
+
+-- Each spell's cooldown, learned from your own fights: the shortest time
+-- between two casts of it in one fight, for a spell seen at least 3 times
+-- that way and that the game refused at least once (pressed before it was
+-- ready). Forever hides cooldowns from addons in a fight, so this is
+-- read from what you did. { [name] = seconds }
+local LEARN_MIN, LEARN_MAX = 4, 30
+function ns.Cooldowns(fights)
+    local gaps, refused = {}, {}
+    for _, f in ipairs(fights or ns.Char().fights or {}) do
+        local last = {}
+        for _, c in ipairs(f.casts or {}) do
+            local s = c.spell
+            if s and not c.auto and type(c.t) == "number" then
+                if last[s] then
+                    local gap = c.t - last[s]
+                    if gap > 0 then
+                        local g = gaps[s] or { n = 0 }
+                        gaps[s] = g
+                        g.n = g.n + 1
+                        if not g.min or gap < g.min then g.min = gap end
+                    end
+                end
+                last[s] = c.t
+            end
+        end
+        for s, n in pairs(f.fails or {}) do
+            if type(n) == "number" and n > 0 then refused[s] = true end
+        end
+    end
+    local cds = {}
+    for s, g in pairs(gaps) do
+        if g.n >= 3 and refused[s] and g.min >= LEARN_MIN and g.min <= LEARN_MAX then cds[s] = g.min end
+    end
+    return cds
+end
+
+-- The idle seconds of a fight when every cooldown spell cast in it was
+-- cooling down, and those spells' names. None if a spell without a
+-- cooldown was cast 3 or more times (a filler you could have pressed).
+function ns.Waiting(f, cds)
+    local casts = f.casts or {}
+    local count, rotation = {}, {}
+    for _, c in ipairs(casts) do
+        if c.spell and not c.auto then count[c.spell] = (count[c.spell] or 0) + 1 end
+    end
+    for s, n in pairs(count) do
+        if cds[s] then rotation[#rotation + 1] = s elseif n >= 3 then return 0 end
+    end
+    if #rotation == 0 then return 0 end
+    table.sort(rotation)
+    local function AllCooling(t)
+        for _, s in ipairs(rotation) do
+            local cooling = false
+            for _, c in ipairs(casts) do
+                if c.spell == s and c.t <= t and t < c.t + cds[s] then cooling = true; break end
+            end
+            if not cooling then return false end
+        end
+        return true
+    end
+    local waiting = 0
+    local function Stretch(a, b)
+        local t = a
+        while t < b - 0.001 do
+            local step = math.min(0.1, b - t)
+            if AllCooling(t + step / 2) then waiting = waiting + step end
+            t = t + step
+        end
+    end
+    -- The same idle stretches as the recorder counts.
+    local previous = 0
+    for _, c in ipairs(casts) do
+        if not c.auto and type(c.t) == "number" then
+            local from = math.max(c.from or c.t, 0)
+            if from - previous > GCD then Stretch(previous + GCD, from) end
+            previous = math.max(previous, c.to or c.t)
+        end
+    end
+    local d = f.duration or 0
+    if not f.died and d - previous > GCD then Stretch(previous + GCD, d) end
+    return math.floor(waiting * 10 + 0.5) / 10, rotation
+end
+
+-- Takes the waiting out of a fight's idle, once (f.idleAll keeps the
+-- whole). Returns the seconds taken out.
+function ns.TakeOutWaiting(f, cds)
+    if f.idleAll then return 0 end
+    f.idleAll = f.idle or 0
+    local waiting, rotation = ns.Waiting(f, cds or ns.Cooldowns())
+    if waiting and waiting > 0 then
+        waiting = math.min(waiting, f.idleAll)
+        f.waiting, f.waitFor = waiting, rotation
+        f.idle = math.max(0, f.idleAll - waiting)
+        return waiting
+    end
+    return 0
+end
+
+-- Fights saved before 0.8.3: take their waiting out too (and out of their
+-- day), and judge again the experiments that used them.
+function ns.RewaitOldFights()
+    local char = ns.Char()
+    local cds = ns.Cooldowns()
+    local changed = false
+    for _, f in ipairs(char.fights or {}) do
+        if not f.idleAll then
+            local taken = ns.TakeOutWaiting(f, cds)
+            if taken > 0 then
+                changed = true
+                local date = type(f.date) == "string" and f.date:sub(1, 10)
+                for _, d in ipairs(char.days or {}) do
+                    if d.date == date and d.idle then d.idle = math.max(0, d.idle - taken) end
+                end
+            end
+        end
+    end
+    if changed and ns.Rejudge then pcall(ns.Rejudge) end
+    return changed
+end
+
 -- The newest damage meter session's id, or nil.
 local function NewestMeterId()
     local sessions = C_DamageMeter and ns.Read("meter: sessions list", C_DamageMeter.GetAvailableCombatSessions)
@@ -253,6 +381,7 @@ local function Stop()
         cast.t = Round(cast.t)
         cast.channel = nil
     end
+    pcall(ns.TakeOutWaiting, saved)
     saved.start = nil
     local char = ns.Char()
     char.nextId = (char.nextId or 0) + 1

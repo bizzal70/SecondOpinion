@@ -294,7 +294,8 @@ end
 local function FightInfo(f)
     local H = "|cffffe39a"
     local parts = { ("%sCasts:|r %d in %ss, the first at %ss"):format(H, #(f.casts or {}), ns.Fmt(f.duration), ns.Fmt(f.firstCast)),
-        ("%sIdle:|r %ss (longest stall %ss)"):format(H, ns.Fmt(f.idle), ns.Fmt(f.longestGap)) }
+        ("%sIdle:|r %ss (longest stall %ss)"):format(H, ns.Fmt(f.idle), ns.Fmt(f.longestGap))
+            .. ((f.waiting or 0) > 0 and ("; %ss more waiting for %s, not counted"):format(ns.Fmt(f.waiting), table.concat(f.waitFor or {}, " and ")) or "") }
     local fails = {}
     for _, pair in ipairs(ns.Sorted(f.errors)) do fails[#fails + 1] = "\"" .. pair[1] .. "\" x" .. pair[2] end
     if #fails > 0 then parts[#parts + 1] = H .. "Failed:|r " .. table.concat(fails, ", ") end

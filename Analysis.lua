@@ -123,7 +123,7 @@ end
 ns.LevelGap = LevelGap
 
 local function Totals(fights)
-    local t = { fights = 0, all = #fights, time = 0, idle = 0, deaths = 0, damage = 0, damageTime = 0,
+    local t = { fights = 0, all = #fights, time = 0, idle = 0, waiting = 0, waitFor = {}, deaths = 0, damage = 0, damageTime = 0,
         firstCast = 0, firstCount = 0, firsts = {}, noCast = 0, lateStarts = 0, errors = {}, errorFights = {}, fails = {}, avoidable = 0, taken = 0,
         avoidFrom = {}, bySpell = {}, healing = 0, gap = 0, gapCount = 0 }
     for _, f in ipairs(fights) do
@@ -143,6 +143,10 @@ local function Totals(fights)
                 end
                 t.time = t.time + time
                 t.idle = t.idle + idle
+                if f.waiting and f.waiting > 0 then
+                    t.waiting = t.waiting + f.waiting
+                    for _, s in ipairs(f.waitFor or {}) do t.waitFor[s] = true end
+                end
                 local stall = LongestStall(f) or 0
                 if not t.idlest or idle > t.idlestIdle then t.idlest, t.idlestIdle, t.stall = f, idle, stall end
             end
@@ -315,7 +319,10 @@ end
 local SKIP_EMPTY ={ ["Off hand"] = true, ["Ranged"] = true }
 local LATER_SLOTS = { ["Neck"] = 20, ["Ring 1"] = 20, ["Ring 2"] = 20, ["Trinket 1"] = 30, ["Trinket 2"] = 30, ["Back"] = 15,
     -- Starting characters have none of these: only expected after a few levels.
-    ["Head"] = 10, ["Shoulder"] = 10, ["Waist"] = 5, ["Wrist"] = 5, ["Hands"] = 5 }
+    -- Head and shoulders: Wowhead's Forever item lists (read 2026-12-06)
+    -- have no helms to speak of before level 20 (crafted ones need 20) and
+    -- only a few shoulder drops from 15, crafted ones from 17.
+    ["Head"] = 20, ["Shoulder"] = 18, ["Waist"] = 5, ["Wrist"] = 5, ["Hands"] = 5 }
 ns.LATER_SLOTS, ns.SKIP_EMPTY = LATER_SLOTS, SKIP_EMPTY
 
 function ns.Analyze(period)
@@ -343,10 +350,21 @@ function ns.Analyze(period)
                 LATE_START, now.lateStarts, now.lateStarts == 1 and "" or "s")
         end
         local note = #leftOut > 0 and (" Left out: " .. table.concat(leftOut, "; ") .. ".") or ""
+        -- Cooldown waits (0.8.3) aren't idle: say so, so the number isn't a worry.
+        local waitNames = {}
+        for s in pairs(now.waitFor or {}) do waitNames[#waitNames + 1] = s end
+        table.sort(waitNames)
+        local waitWords = #waitNames > 1 and (table.concat(waitNames, ", ", 1, #waitNames - 1) .. " and " .. waitNames[#waitNames]) or waitNames[1]
+        if waitWords and now.time > 0 and (now.waiting or 0) >= now.time * 0.15 then
+            Add("good", "Rotation", "Your pauses are mostly cooldowns",
+                ("For %s of %s seconds of fighting, %s %s cooling down and there was nothing else worth pressing: your auto-attack does the work then. Those seconds aren't counted as idle."):format(
+                    Fmt(now.waiting), Fmt(now.time), waitWords, #waitNames > 1 and "were all" or "was"),
+                "Nothing to fix. New spells and talents as you level will fill these gaps.")
+        end
         if now.time > 0 and now.idlePct >= 15 then
             Add(now.idlePct >= 25 and "fix" or "worth", "Rotation",
                 ("Idle %d%% of fight time"):format(now.idlePct),
-                ("%s of %s seconds of fighting passed with nothing cast (counting a global cooldown after each cast as busy). The longest stall after a first spell was %ss.%s"):format(
+                ("%s of %s seconds of fighting passed with nothing cast (counting a global cooldown after each cast, and waits for your cooldowns, as busy). The longest stall after a first spell was %ss.%s"):format(
                     Fmt(now.idle), Fmt(now.time), Fmt(now.stall), note),
                 "Between your big spells, keep pressing your main attack or filler. If you're waiting on cooldowns, a one-button rotation macro (MacroKit) keeps something going.",
                 now.idlest)
