@@ -52,9 +52,9 @@ local function Column(parent)
     scroll:SetScrollChild(content)
     outer.scroll, outer.content = scroll, content
     if outer.EnableMouseWheel then outer:EnableMouseWheel(true) end
-    outer:SetScript("OnMouseWheel", function(_, delta)
-        local most = math.max(0, content:GetHeight() - scroll:GetHeight())
-        scroll:SetVerticalScroll(math.max(0, math.min(most, scroll:GetVerticalScroll() - delta * 40)))
+    -- The wheel steps a block at a time (set up in Build: it needs ShowFrom).
+    outer:SetScript("OnMouseWheel", function(self, delta)
+        if self.Step then self.Step(delta) end
     end)
     outer.texts, outer.charts, outer.used = {}, {}, {}
     return outer
@@ -139,16 +139,57 @@ end
 
 local function Finish(col)
     local previous, height = nil, 12
+    col.blocks = {}
     for _, link in ipairs(col.chain) do
         local region, gap = link[1], link[2]
         region:ClearAllPoints()
         if previous then region:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -gap); height = height + gap
         else region:SetPoint("TOPLEFT", col.content, "TOPLEFT", 12, -12) end
+        local top = height
         height = height + ((region.GetStringHeight and tonumber((region:GetStringHeight()))) or region:GetHeight() or 0)
+        col.blocks[#col.blocks + 1] = { region = region, top = top, bottom = height }
         previous = region
     end
     col.content:SetHeight(height + 16)
-    col.scroll:SetVerticalScroll(0)
+end
+
+-- Pages of whole blocks: the column starts at a block's top, and a block
+-- that doesn't fully fit is hidden (it starts the next page), so no line
+-- is ever cut in half at the bottom edge.
+local function ShowFrom(col, start)
+    local view = tonumber((col.scroll:GetHeight())) or 0
+    col.start = start or 0
+    col.scroll:SetVerticalScroll(math.max(0, col.start - 8))
+    col.more = false
+    -- Not laid out yet: show everything rather than nothing.
+    if view < 40 then
+        for _, b in ipairs(col.blocks or {}) do b.region:SetAlpha(1) end
+        return
+    end
+    local limit = col.start - 8 + view - 6
+    local first = true
+    for _, b in ipairs(col.blocks or {}) do
+        local fits = b.top >= col.start and (b.bottom <= limit or (first and b.top == col.start))
+        if b.top >= col.start then first = false end
+        b.region:SetAlpha(fits and 1 or 0)
+        if b.top >= col.start and not fits then col.more = true end
+    end
+end
+
+-- The top of the first block after this page, or of the block before it.
+local function NextStart(col)
+    local view = tonumber((col.scroll:GetHeight())) or 0
+    local limit = (col.start or 0) - 8 + view - 6
+    for _, b in ipairs(col.blocks or {}) do
+        if b.top > (col.start or 0) and b.bottom > limit then return b.top end
+    end
+end
+local function PreviousStart(col)
+    local best = 0
+    for index, b in ipairs(col.blocks or {}) do
+        if b.top < (col.start or 0) and index > 1 then best = b.top end
+    end
+    return best
 end
 
 ---------------------------------------------------------------------------
@@ -260,13 +301,30 @@ local function Build(window)
     cover.right = Column(cover)
     -- On a controller the columns don't scroll by themselves: More pages
     -- both down, and back to the top at the end.
+    local function Label()
+        local more, moved = cover.left.more or cover.right.more, (cover.left.start or 0) > 0 or (cover.right.start or 0) > 0
+        cover.more:SetLabel((more or not moved) and "More" or "Back to top")
+        cover.more:SetActive(more or moved)
+    end
     cover.more = L.Button(cover, "More", function()
+        local any = cover.left.more or cover.right.more
         for _, col in ipairs({ cover.left, cover.right }) do
-            local most = math.max(0, col.content:GetHeight() - col.scroll:GetHeight())
-            local at = col.scroll:GetVerticalScroll()
-            col.scroll:SetVerticalScroll(at >= most - 1 and 0 or math.min(most, at + col.scroll:GetHeight() * 0.8))
+            if not any then ShowFrom(col, 0)
+            elseif col.more then ShowFrom(col, NextStart(col) or 0) end
         end
-    end, nil, 90, 30)
+        Label()
+    end, nil, 110, 30)
+    for _, col in ipairs({ cover.left, cover.right }) do
+        col.Step = function(delta)
+            if delta < 0 then
+                if col.more then ShowFrom(col, NextStart(col) or col.start) end
+            else
+                ShowFrom(col, PreviousStart(col))
+            end
+            Label()
+        end
+    end
+    cover.Label = Label
     cover.more:SetPoint("BOTTOMLEFT", 16, 14)
     cover.ask = L.Button(cover, "Ask my AI", function() cover:Hide(); if ns.OpenAsk then ns.OpenAsk() end end, nil, 110, 30)
     cover.ask:SetPoint("LEFT", cover.more, "RIGHT", 10, 0)
@@ -292,6 +350,15 @@ function ns.OpenResults(window)
     pcall(NumbersSide, cover.right)
     Finish(cover.right)
     cover:Show()
+    -- Pages need the columns' real height: once now, and again next frame
+    -- in case the layout wasn't settled yet.
+    local function Pages()
+        ShowFrom(cover.left, 0)
+        ShowFrom(cover.right, 0)
+        cover.Label()
+    end
+    Pages()
+    if C_Timer then C_Timer.After(0, function() if cover:IsShown() then pcall(Pages) end end) end
     ns.Char().resultsSeen = ns.ResultsKey()
 end
 

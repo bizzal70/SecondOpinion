@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.9.3
+
+- **Results never cuts a line in half.** Each column shows whole pieces of text; one that doesn't fully fit starts the next page. More moves both columns to their next page and says "Back to top" on the last one. The mouse wheel steps a piece at a time.
+
 ## 0.9.2
 
 Fixes from the first real paste:

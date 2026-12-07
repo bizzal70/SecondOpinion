@@ -1074,3 +1074,50 @@ END 6]]
     check(items[3] and items[3].level == 16, "the level check survives")
     check(plan and plan.read and plan.read.top and plan.read.top[1] and plan.read.top[1].why == "Matches the build", "a top line's evidence survives")
 end
+
+-- 0.9.3: Results columns show whole blocks, never a line cut in half.
+do
+    ns.ShowResults()
+    local c = ns.ResultsCover()
+    local function Size(col)
+        for _, t in ipairs(col.texts) do
+            t.GetStringHeight = function() return 30 end
+            t.SetAlpha = function(self, a) self.__alpha = a end
+        end
+        for _, ch in ipairs(col.charts) do
+            ch.GetHeight = function() return 54 end
+            ch.SetAlpha = function(self, a) self.__alpha = a end
+        end
+        col.scroll.GetHeight = function() return 120 end
+    end
+    Size(c.left); Size(c.right)
+    ns.ShowResults()
+    local function Visible(col)
+        local shown, hidden, cut = 0, 0, false
+        local limit = (col.start or 0) - 8 + 120 - 6
+        for _, b in ipairs(col.blocks) do
+            if b.region.__alpha == 1 then
+                shown = shown + 1
+                if b.bottom > limit and b.top ~= col.start then cut = true end
+            elseif b.top >= (col.start or 0) then hidden = hidden + 1 end
+        end
+        return shown, hidden, cut
+    end
+    local shown, hidden, cut = Visible(c.left)
+    check(#c.left.blocks >= 3 and shown > 0 and hidden > 0 and not cut, ("a long column shows whole blocks only: %d shown, %d on later pages"):format(shown, hidden))
+    check(c.more.label.__text == "More", "More says there's more")
+    local firstStart = c.left.start
+    c.more.__scripts.OnClick(c.more)
+    check(c.left.start > firstStart and not select(3, Visible(c.left)), "More starts the next page at a whole block")
+    for _ = 1, 20 do
+        if c.more.label.__text == "Back to top" then break end
+        c.more.__scripts.OnClick(c.more)
+    end
+    check(c.more.label.__text == "Back to top", "the last page offers Back to top")
+    c.more.__scripts.OnClick(c.more)
+    check(c.left.start == 0 and c.more.label.__text == "More", "and Back to top goes back")
+    c.left.Step(-1)
+    check(c.left.start > 0, "the wheel steps down a block page")
+    for _ = 1, 10 do c.left.Step(1) end
+    check(c.left.start == 0, "and back up to the top")
+end
