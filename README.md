@@ -57,6 +57,18 @@ Whenever you change something (a talent, a new macro, a different opener, new ge
 - Pressed it by mistake? It turns into **Undo** for a minute.
 - The window's numbers start from your last change ("Since my change"), so you see what the change did. Pick **This session** or **Last 20 fights** at the top to see more.
 
+## Your AI picks your gear
+
+When your plan has gear goals ("Chest, item level 18 or better"), SecondOpinion points out gear that meets them wherever you come across it:
+
+- **At the auction house** (with [AuctionMate](https://www.curseforge.com/wow/addons/auctionmate)): your report lists the gear for sale on your realm that fits each goal, with what each item changes, its usual price and how much gold you have. Your AI picks the best for your talents and budget. Paste its answer back, and AuctionMate's Upgrades tab shows those picks first, marked **AI pick**.
+- **Quest rewards:** chat tells you which reward meets your plan, so you choose the right one.
+- **Loot:** a new item in your bags that meets your plan gets one chat line telling you to equip it.
+- **Any item tooltip** (bags, loot, quest rewards, vendors, links in chat) says which goal the item meets, what you wear now, and what it adds for your talents.
+- **Your bags** (with [BagMate](https://www.curseforge.com/wow/addons/bagmate)) group that gear first, under "For your plan".
+
+Only gear you can wear now and that is better for your talents counts. It's never a step back: nothing with less of your main stat (Strength for a Retribution paladin) or lighter armour than you wear there (leather for a paladin in mail).
+
 ## What's in the window
 
 - **Your plan**: the steps your AI wrote. These tick themselves off: taking a talent, putting a spell on a bar, wearing better gear in a slot, reaching a level, making a macro (one press makes it for you). Steps the game can't see, you tick yourself.
@@ -96,7 +108,7 @@ Also: when you target an enemy that killed you before, a line in chat says how a
 
 ## Works well with
 
-**[TalentMate](https://www.curseforge.com/wow/addons/talentmate)** (the talent builds it checks against), **[SessionRecap](https://www.curseforge.com/wow/addons/sessionrecap)** (leveling pace) and **[AltGlance](https://www.curseforge.com/wow/addons/altglance)** (your characters' professions, for crafted upgrades). All optional.
+**[TalentMate](https://www.curseforge.com/wow/addons/talentmate)** (the talent builds it checks against), **[SessionRecap](https://www.curseforge.com/wow/addons/sessionrecap)** (leveling pace) and **[AltGlance](https://www.curseforge.com/wow/addons/altglance)** (your characters' professions, for crafted upgrades), **[AuctionMate](https://www.curseforge.com/wow/addons/auctionmate)** (gear for sale that your AI can pick from) and **[BagMate](https://www.curseforge.com/wow/addons/bagmate)** (that gear grouped in your bags). All optional.
 
 ## Troubleshooting
 
