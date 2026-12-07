@@ -516,13 +516,15 @@ function ns.Analyze(period)
     -- Leveling pace, when SessionRecap is running.
     if ns.PaceFindings then pcall(ns.PaceFindings, Add) end
     -- "Did it help?": experiments judged in the last week.
-    local okExp, experiments = pcall(ns.Experiments or function() return {} end)
+    local okExp, experiments = pcall(ns.ExperimentGroups or function() return {} end)
     local weekAgo = date("%Y-%m-%d", math.max(86400, (time and time() or 0) - 7 * 86400)) or ""
     for _, x in ipairs(okExp and experiments or {}) do
         local e = x.e
         if e.verdict and (e.judged or "") >= weekAgo then
-            Add(e.mood == "better" and "good" or e.mood == "worse" and "fix" or "worth", "Experiments", "Did it help? " .. e.label,
-                ("SecondOpinion compared the %d fights after it with the 20 before. %s"):format(ns.EXPERIMENT_FIGHTS, e.verdict),
+            local many = #x.labels > 1
+            Add(e.mood == "better" and "good" or e.mood == "worse" and "fix" or "worth", "Experiments", "Did it help? " .. ns.GroupLabel(x),
+                (many and "These began within a few fights of each other, so they're judged together. " or "")
+                    .. ("SecondOpinion compared the %d fights after %s with the 20 before. %s"):format(ns.EXPERIMENT_FIGHTS, many and "them" or "it", e.verdict),
                 e.mood == "worse" and "Think about going back to what you had, or ask your AI why it didn't work."
                     or e.mood == "better" and "Keep it. Check in again after your next change."
                     or "Neither better nor worse: keep it if you like it, or try something else.")

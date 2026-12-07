@@ -2,7 +2,7 @@
 ## Title: SecondOpinion
 ## Notes: Records your character and your fights and writes a report your own AI (Claude, ChatGPT...) can coach you from. Type /so.
 ## Author: bizzal70
-## Version: 0.8.1
+## Version: 0.8.2
 ## SavedVariables: SecondOpinionDB
 ## SavedVariablesPerCharacter: SecondOpinionReport, SecondOpinionChar
 ## AddonCompartmentFunc: SecondOpinion_OnAddonCompartmentClick

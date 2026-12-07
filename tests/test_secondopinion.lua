@@ -707,6 +707,22 @@ do
     ns.NoteTalents("Retribution 15")
     check(char.experiments[#char.experiments].kind == "talents", "a talent change starts an experiment by itself")
 
+    -- 0.8.2: experiments that begin a fight or two apart are judged together.
+    ns.StartExperiment("Seal swap", "plan")
+    Wait(40); Fight({})
+    ns.StartExperiment("Eat less often", "plan")
+    for _ = 1, 16 do Wait(40); Fight({}) end
+    local group
+    for _, g in ipairs(ns.ExperimentGroups()) do
+        for _, l in ipairs(g.labels) do if l == "Seal swap" then group = g end end
+    end
+    check(group and #group.labels >= 2 and ns.GroupLabel(group):find("Eat less often", 1, true) and ns.GroupLabel(group):find("more", 1, true), "experiments a fight apart are one group: " .. tostring(group and ns.GroupLabel(group)))
+    local helps = 0
+    for _, f in ipairs(ns.Analyze("recent").findings) do
+        if f.title:find("Seal swap", 1, true) or f.title:find("Eat less often", 1, true) then helps = helps + 1 end
+    end
+    check(helps == 1, "a group is one 'Did it help?' finding, not one each: " .. helps)
+
     -- Enemies: a death is remembered, and targeting the killer again warns.
     Wait(40); Fight({ die = true })
     local foe = char.foes and char.foes["Riverpaw Mystic"]

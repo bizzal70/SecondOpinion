@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.8.2
+
+- **One "Did it help?" for changes made together.** A talent point, a plan step and a check-in that start within a few fights of each other are judged on the same fights, so they now show as one item on the advice list and the Results page, instead of three with the same numbers.
+
 ## 0.8.1
 
 - **Easier to read details.** Long explanations on the right are now one point a line, with the part before each colon (who can craft it, which slot, what failed) picked out. A fight's own details are in lines too: casts, idle, failed presses, damage taken.

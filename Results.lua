@@ -214,12 +214,12 @@ local function NumbersSide(col)
         end
     end
     -- Experiments.
-    local okExp, experiments = pcall(ns.Experiments)
+    local okExp, experiments = pcall(ns.ExperimentGroups)
     if okExp and experiments and #experiments > 0 then
         Head(col, "Did it help?")
         for i = #experiments, math.max(1, #experiments - 3), -1 do
             local x = experiments[i]
-            Text(col, x.e.label, "GameFontHighlightSmall", { 1, 1, 1 }, 6)
+            Text(col, ns.GroupLabel(x), "GameFontHighlightSmall", { 1, 1, 1 }, 6)
             if x.e.verdict then
                 Text(col, x.e.verdict, "GameFontHighlightSmall", MOOD[x.e.mood] or L.GREY, 1)
             else

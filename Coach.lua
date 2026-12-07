@@ -191,6 +191,33 @@ function ns.Experiments()
     return list
 end
 
+-- Experiments that began within a few fights of each other are judged on
+-- nearly the same fights, so they can't be told apart: one group each,
+-- oldest first, { labels = {...}, e = the newest, count }.
+ns.EXPERIMENT_TOGETHER = 3
+function ns.ExperimentGroups()
+    local groups = {}
+    for _, x in ipairs(ns.Experiments()) do
+        local last = groups[#groups]
+        if last and math.abs((x.e.from or 0) - (last.e.from or 0)) <= ns.EXPERIMENT_TOGETHER
+            and (x.e.verdict ~= nil) == (last.e.verdict ~= nil) then
+            table.insert(last.labels, x.e.label)
+            last.e, last.count = x.e, x.count
+        else
+            groups[#groups + 1] = { labels = { x.e.label }, e = x.e, count = x.count }
+        end
+    end
+    return groups
+end
+
+-- "A; B and C", for a group's labels.
+function ns.GroupLabel(g)
+    local labels = g.labels
+    if #labels == 1 then return labels[1] end
+    if #labels > 3 then return labels[#labels] .. "; " .. labels[#labels - 1] .. " and " .. (#labels - 2) .. " more" end
+    return table.concat(labels, "; ", 1, #labels - 1) .. " and " .. labels[#labels]
+end
+
 -- A talent change starts an experiment by itself.
 function ns.NoteTalents(talents)
     if type(talents) ~= "string" or talents == "" then return end
