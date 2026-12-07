@@ -153,6 +153,9 @@ function ns.ParsePlanText(text)
     if type(text) ~= "string" or not text:find("SO%-PLAN") then
         return nil, { "There's no SO-PLAN block in what you pasted. Ask your AI to end its answer with the SO-PLAN block (the report asks for it), then copy the whole answer." }, notes
     end
+    -- The game's text box keeps a pasted | as || (its escape for a plain
+    -- bar), so "text | why | check" arrives as "text || why || check".
+    text = text:gsub("||", "|")
     local plan, counted, ended, last
     for raw in (text .. "\n"):gmatch("(.-)\n") do
         local line = Clean(raw)

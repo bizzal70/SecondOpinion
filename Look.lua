@@ -784,7 +784,7 @@ function L.Cover(window, titleText)
     cover:EnableMouse(true)
     -- DPad.lua keeps the controller's cursor on it while it is shown.
     cover.padCover = true
-    L.Fill(cover, 0.06, 0.06, 0.07, 0.99)
+    L.Fill(cover, 0.06, 0.06, 0.07, 1)
     L.Outline(cover, 0.4)
     cover.title = L.Text(cover, "GameFontNormalLarge")
     cover.title:SetPoint("TOPLEFT", 16, -14)

@@ -610,7 +610,7 @@ function Refresh(noSnap)
         local key = ns.ResultsKey and ns.ResultsKey()
         window.resultsButton:SetLabel((key and ns.Char().resultsSeen ~= key) and "Results (new)" or "Results")
     end
-    window.subtitle:SetText(("%s, level %s %s · %s"):format(tostring(snap.name), tostring(snap.level), tostring(snap.class), a.label or ""))
+    window.subtitle:SetText(("%s, level %s %s"):format(tostring(snap.name), tostring(snap.level), tostring(snap.class)))
     for _, button in ipairs(periodButtons) do
         local on = button.key == Period()
         button.fill:SetColorTexture(on and ACCENT[1] * 0.45 or 1, on and ACCENT[2] * 0.45 or 1, on and ACCENT[3] * 0.45 or 1, on and 1 or 0.07)
@@ -1018,6 +1018,10 @@ local function Create()
         anchor = button
         periodButtons[#periodButtons + 1] = button
     end
+    -- The name line stops short of the period buttons (cut with "..." if long).
+    window.subtitle:SetPoint("RIGHT", anchor, "LEFT", -8, 0)
+    window.subtitle:SetJustifyH("LEFT")
+    if window.subtitle.SetWordWrap then window.subtitle:SetWordWrap(false) end
 
     list = L.List(window.body, {
         rowHeight = function() return 40 end,

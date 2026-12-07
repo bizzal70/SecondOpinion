@@ -1,5 +1,14 @@
 # SecondOpinion
 
+## 0.9.2
+
+Fixes from the first real paste:
+
+- **A pasted plan keeps its reasons and its checks.** The game's text box hands back each | as two, so every step lost its "why" and its first check (talent, macro, level, slot), and had to be ticked by hand. Paste your AI's answer again to get the steps that tick themselves.
+- **The name line in the title bar no longer runs under the buttons.** It shows name, level and class (the buttons already show the period).
+- **Pages cover the list fully**: the faint text from underneath no longer shows through Help, Options, Ask and Paste.
+- **"Did it help?" names only what changed**: no more "deaths per 10 fights 0.0 to 0.0".
+
 ## 0.9.1
 
 - **Short version** on the Ask page: about 5 KB instead of 12 or more, for phones and free AI chats that cut long messages. The same facts in summary (no fight-by-fight detail), and it still asks your AI for the SO-PLAN block. The saved file is always the full report.

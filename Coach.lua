@@ -295,14 +295,15 @@ local function Judge(e)
         parts[#parts + 1] = ("damage per second %d to %d (%s%d%%)"):format(Round(b.dps), Round(a.dps), change >= 0 and "+" or "", change)
         if change >= 8 then better = better + 1 elseif change <= -8 then worse = worse + 1 end
     end
-    parts[#parts + 1] = ("idle %d%% to %d%%"):format(b.idlePct, a.idlePct)
+    -- Only what moved is named ("deaths 0.0 to 0.0" says nothing).
+    if a.idlePct ~= b.idlePct then parts[#parts + 1] = ("idle %d%% to %d%%"):format(b.idlePct, a.idlePct) end
     if a.idlePct <= b.idlePct - 5 then better = better + 1 elseif a.idlePct >= b.idlePct + 5 then worse = worse + 1 end
     local bd, ad = b.deaths / #before * 10, a.deaths / #after * 10
-    parts[#parts + 1] = ("deaths per 10 fights %.1f to %.1f"):format(bd, ad)
+    if ("%.1f"):format(bd) ~= ("%.1f"):format(ad) then parts[#parts + 1] = ("deaths per 10 fights %.1f to %.1f"):format(bd, ad) end
     if ad <= bd - 1 then better = better + 1 elseif ad >= bd + 1 then worse = worse + 1 end
     local mood = better > worse and "better" or worse > better and "worse" or "same"
     local head = mood == "better" and "It helped" or mood == "worse" and "It made things worse" or "No clear change"
-    return { text = head .. ": " .. table.concat(parts, ", ") .. ".", mood = mood }, #after
+    return { text = head .. (#parts > 0 and (": " .. table.concat(parts, ", ")) or "") .. ".", mood = mood }, #after
 end
 
 -- Judge the judged experiments again (their fights' idle changed in

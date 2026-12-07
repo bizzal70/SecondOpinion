@@ -1054,3 +1054,23 @@ do
     SecondOpinionWindow.padBack()
     check(not Visible(helpText), "B leaves the Help page")
 end
+
+-- 0.9.2: the game's text box gives a pasted | back as ||.
+do
+    local answer = "SO-PLAN 1 " .. ns.FolderName() .. [[
+
+by: Claude
+verdict: On track.
+top: Keep your talents || Matches the build
+item: Take Improved Judgement 2/2 || Shorter cooldown || talent=Improved Judgement; rank=2
+item: Make an Aura macro || One button || macro=Aura; body=/cast Devotion Aura
+item: Reach level 16 || Next talent || level=16
+END 6]]
+    local plan, problems = ns.ParsePlanText(answer)
+    check(plan and #problems == 0, "a paste with doubled bars reads cleanly: " .. table.concat(problems or {}, " / "))
+    local items = plan and plan.items or {}
+    check(items[1] and items[1].why == "Shorter cooldown" and items[1].talent == "Improved Judgement" and items[1].rank == 2, "the why and the talent check both survive")
+    check(items[2] and items[2].macro == "Aura" and items[2].body == "/cast Devotion Aura", "the macro check survives")
+    check(items[3] and items[3].level == 16, "the level check survives")
+    check(plan and plan.read and plan.read.top and plan.read.top[1] and plan.read.top[1].why == "Matches the build", "a top line's evidence survives")
+end
