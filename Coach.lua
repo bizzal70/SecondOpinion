@@ -749,3 +749,19 @@ function ns.CoachPart()
     end
     return lines
 end
+
+-- For AuctionMate (1.6.2+): the gear goals of the plan this character
+-- follows now (the plan file, or a pasted plan if that came later), the
+-- same plan SecondOpinion shows. Nil without a plan.
+--   { by, written, summary, pasted, goals = { { slot = "Main hand", itemLevel = 22, text, why } } }
+function SecondOpinion_ActivePlan()
+    local ok, plan = pcall(ns.Plan)
+    if not (ok and type(plan) == "table") then return nil end
+    local out = { by = plan.by, written = plan.written, summary = plan.summary, pasted = plan.pasted and true or nil, goals = {} }
+    for _, item in ipairs(type(plan.items) == "table" and plan.items or {}) do
+        if type(item) == "table" and type(item.slot) == "string" and tonumber(item.itemLevel) then
+            out.goals[#out.goals + 1] = { slot = item.slot, itemLevel = tonumber(item.itemLevel), text = item.text, why = item.why }
+        end
+    end
+    return out
+end

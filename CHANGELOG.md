@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.9.4
+
+- **Your plan's gear goals reach the auction house.** AuctionMate 1.6.2's Upgrades tab and its Plan marks follow the gear steps ("Main hand, item level 22") of the plan SecondOpinion shows for the character you're on, pasted or from the plan file.
+
 ## 0.9.3
 
 - **Results never cuts a line in half.** Each column shows whole pieces of text; one that doesn't fully fit starts the next page. More moves both columns to their next page and says "Back to top" on the last one. The mouse wheel steps a piece at a time.

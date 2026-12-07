@@ -790,7 +790,20 @@ do
     ns.ResultsOnLogin()
     check(cover.__shown, "a changed read opens again")
     check(SecondOpinionWindow.padBack() and not cover.__shown, "B leaves Results first")
+    -- The plan's gear goals, for AuctionMate.
+    table.insert(SecondOpinionPlan[ns.FolderName()].items, { text = "A better two-hander", why = "z", slot = "Main hand", itemLevel = 22 })
+    local active = SecondOpinion_ActivePlan()
+    check(active and active.by == "Claude" and #active.goals == 1 and active.goals[1].slot == "Main hand" and active.goals[1].itemLevel == 22,
+        "AuctionMate gets the plan's gear goals, and only those")
     SecondOpinionPlan = nil
+    local char = ns.Char()
+    local pastedWas, fromWas = char.pastedPlan, char.planFrom
+    char.pastedPlan, char.planFrom = nil, nil
+    check(SecondOpinion_ActivePlan() == nil, "no plan: nothing")
+    char.pastedPlan, char.planFrom = { by = "ChatGPT", pasted = "2026-12-06", items = { { text = "Ring", slot = "Ring 1", itemLevel = 5 } } }, "paste"
+    active = SecondOpinion_ActivePlan()
+    check(active and active.by == "ChatGPT" and active.pasted and active.goals[1].slot == "Ring 1", "a pasted plan counts the same")
+    char.pastedPlan, char.planFrom = pastedWas, fromWas
     CLOCK = clockWas
 end
 
