@@ -9,6 +9,9 @@ local SLOTS = {
     [12] = "Ring 2", [13] = "Trinket 1", [14] = "Trinket 2", [15] = "Back",
     [16] = "Main hand", [17] = "Off hand", [18] = "Ranged",
 }
+ns.SLOT_NAMES = {}
+for _, slot in pairs(SLOTS) do ns.SLOT_NAMES[#ns.SLOT_NAMES + 1] = slot end
+table.sort(ns.SLOT_NAMES)
 local STAT_NAMES = { "Strength", "Agility", "Stamina", "Intellect", "Spirit" }
 
 local function ItemLevel(link)

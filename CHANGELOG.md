@@ -1,5 +1,21 @@
 # SecondOpinion
 
+## 0.9.0
+
+**Your AI's answer comes back into the game.** Restart the game once for this update (it adds a file).
+
+- **Paste my AI's answer.** Copy your report into any AI chat, copy its whole answer, and paste it on the new Paste page (Ask page, Results page or `/so paste`). Its read shows on the Results page and its steps become your plan, ticking themselves off as you play. Only the block at the end that starts SO-PLAN is read, as plain text: nothing in it can run as code.
+- **Clear answers when a paste goes wrong**: no block, a block for another character, a missing END line, or a talent or spell name that doesn't match (misspelled names are fixed and you're told).
+- **The report asks your AI for that block**, and says how to write a plan file if your AI can write files. Whichever arrives last, pasted plan or file, is shown.
+- **The Ask page is 3 steps**: Copy, Save (reloads), Paste my AI's answer. Save never reloads in a fight.
+- **"I changed something"** replaces "Check in now". The window's numbers start from your last change ("Since my change"), and the footer says when that was.
+- **New players get a "Getting started" guide** until their third fight, and `/so help` explains the loop.
+- **Plainer words everywhere**: "damage a second, X% above your average" after a fight, "Your AI says" and "SecondOpinion measured" on Results, "Results (new)" when there's something new to read.
+- **The Results page says what's wrong with a plan file** (another character's, a mistake in it, or a restart needed) instead of showing nothing.
+- **Head and shoulders** aren't called empty before the levels where Forever gives them out (20 and 18).
+- `/so change` marks a change (`/so checkin` still works). `/so logtest` is gone.
+- The manual is rewritten in the order a new player needs it.
+
 ## 0.8.4
 
 Under the hood, from a full engineering review:

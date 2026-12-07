@@ -85,6 +85,18 @@ function ns.LogError(where, message, stack)
     return entry
 end
 
+-- An error in the plan file an AI wrote (the SecondOpinionPlan addon):
+-- kept, short, so the Results page can say what's wrong with it.
+local function PlanFileError(message)
+    local text = tostring(message or "")
+    if text:find("[Aa]dd[Oo]ns[/\\]SecondOpinionPlan[/\\]") then
+        ns.planError = (text:gsub("^.-SecondOpinionPlan[/\\]", "")):sub(1, 140)
+        return true
+    end
+    return false
+end
+ns.PlanFileError = PlanFileError
+
 -- Whether an error is this addon's: its own files in the message or stack.
 local function Ours(message, stack)
     local pattern = "[Aa]dd[Oo]ns[/\\]" .. addonName .. "[/\\]"
@@ -99,7 +111,9 @@ if seterrorhandler and geterrorhandler then
     -- addon can fail every frame).
     local lastMessage, lastAt = nil, 0
     seterrorhandler(function(message, ...)
-        if Ours(message) then
+        if PlanFileError(message) then
+            -- Not ours to log, but the Results page says what's wrong.
+        elseif Ours(message) then
             pcall(ns.LogError, nil, message, debugstack and debugstack(2) or "")
         else
             local now = GetTime and GetTime() or 0

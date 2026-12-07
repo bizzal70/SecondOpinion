@@ -216,11 +216,11 @@ do
 end
 check(texts:find("Your character", 1, true) and texts:find("Talents: Retribution", 1, true), "the character rows include the talent build")
 check(texts:find("What we saw", 1, true) and texts:find("What to do", 1, true), "the details show what was seen and what to do")
-check(texts:find("Since check-in", 1, true) and texts:find("This session", 1, true) and texts:find("Last 20", 1, true), "the three periods are in the title bar")
+check(texts:find("Since my change", 1, true) and texts:find("This session", 1, true) and texts:find("Last 20", 1, true), "the three periods are in the title bar")
 
 -- Check in: the period starts over.
-Button("^Check in now$").__scripts.OnClick(Button("^Check in now$"))
-check(Button("^Undo check%-in$") ~= nil, "after checking in, the button visibly says Undo check-in")
+Button("^I changed something$").__scripts.OnClick(Button("^I changed something$"))
+check(Button("^Undo$") ~= nil, "after marking a change, the button visibly says Undo")
 local function ButtonCount()
     for _, region in ipairs(regions) do
         if region.__parent == SecondOpinionMinimapButton and region.__text ~= nil then return region.__text end
@@ -238,23 +238,29 @@ check(#ns.Analyze("session").fights == 4, "this session still has every fight")
 Button("^Ask my AI$").__scripts.OnClick(Button("^Ask my AI$"))
 local report = ns.SavedReportText()
 check(report:find("NOT WoW Classic", 1, true), "the report tells the AI it's Forever, not Classic")
-check(report:find("## How am I doing? (Since check-in)", 1, true), "the report has the findings for the period")
+check(report:find("## How am I doing? (Since my change)", 1, true), "the report has the findings for the period")
 check(report:find("To the AI reading this", 1, true) < report:find("## How am I doing?", 1, true), "the instructions to the AI come first, then the findings")
 check(report:find("## Talent build check", 1, true), "the report has the talent build check")
 check(report:find("## Last 30 days", 1, true) and report:find("- " .. os.date("%Y-%m-%d") .. ": level 24, ", 1, true), "the report has today in the 30-day history")
 check(report:find("Everything it looked for could be read", 1, true) or report:find("## What SecondOpinion could read", 1, true), "what couldn't be read is listed")
-check(AllTexts():find("Or copy the text below", 1, true), "Ask my AI says how to copy it")
-check(AllTexts():find("Save the file", 1, true), "Ask my AI has the Save the file button")
+check(AllTexts():find("press |cffffd100Copy|r and paste it into a chat", 1, true), "Ask my AI says how to copy it")
+check(AllTexts():find(ns.ASK_PROMPT, 1, true) and ns.ASK_PROMPT:find("SO-PLAN", 1, true), "Ask my AI gives the one prompt, which asks for the SO-PLAN block")
+check(AllTexts():find("Save (reloads)", 1, true), "Ask my AI has the Save button, which says it reloads")
+check(Button("^Paste my AI's answer$") ~= nil, "and a way to paste the answer back")
 check(SecondOpinionDB.reportPeriod == "checkin", "the saved file holds the period asked about")
 check(type(SecondOpinionReport) == "table" and #SecondOpinionReport.lines > 10, "Ask my AI also fills the per-character report file, one line per string")
 check(SecondOpinionReport.lines[1] == ns.REPORT_ABOUT and SecondOpinionReport.about == ns.REPORT_ABOUT, "the note to the AI is the file's first line")
 check(table.concat(SecondOpinionReport.lines, "\n", 3) == report, "the file's lines are the whole report, in order")
 check(SecondOpinionDB.report == nil, "the report isn't kept twice in the shared file")
-check(AllTexts():find("Bizzal\\SavedVariables\\SecondOpinion.lua", 1, true) ~= nil, "Ask my AI names the file to give the AI")
+check(AllTexts():find("the SecondOpinion.lua in the Bizzal folder under World of Warcraft\\_forever_\\WTF\\Account", 1, true) ~= nil, "Ask my AI names the file to give the AI")
 local reloaded = false
 ReloadUI = function() reloaded = true end
-Button("^Save the file$").__scripts.OnClick(Button("^Save the file$"))
-check(reloaded, "Save the file reloads the UI so the game writes it")
+IN_COMBAT = true
+Button("^Save %(reloads%)$").__scripts.OnClick(Button("^Save %(reloads%)$"))
+check(not reloaded, "Save doesn't reload in a fight")
+IN_COMBAT = false
+Button("^Save %(reloads%)$").__scripts.OnClick(Button("^Save %(reloads%)$"))
+check(reloaded, "Save reloads the UI so the game writes it")
 ReloadUI = nil
 -- After the reload: it says whether the file was written.
 local printedBefore = #PRINTED
@@ -904,4 +910,108 @@ do
     -- /so clear clears what was measured from the fights too.
     SlashCmdList.SECONDOPINION("clear")
     check(#char.fights == 0 and #char.experiments == 0 and next(char.best) == nil, "/so clear also clears tests and best fights")
+end
+
+-- 0.9.0: paste your AI's answer back into the game.
+do
+    local char = ns.Char()
+    local me = ns.FolderName()
+    SecondOpinionPlan = nil
+    char.pastedPlan, char.planFrom, char.filePlanSeen = nil, nil, nil
+    -- The report asks every AI for the block, with this character's name.
+    local report = ns.BuildReport()
+    check(report:find("SO-PLAN 1 " .. me, 1, true) and report:find("END (the number of lines", 1, true), "the report ends by asking for the SO-PLAN block, named for this character")
+    check(report:find("## Interface: 16001", 1, true) or report:find("## Interface: ", 1, true), "the plan-file option gives the game's interface number")
+
+    -- A chat answer: coaching first, then the block, with chat formatting on it.
+    local answer = table.concat({
+        "Here's how you're doing. Your idle time is fine.",
+        "",
+        "```",
+        "SO-PLAN 1 " .. me,
+        "**by:** ChatGPT",
+        "written: 2026-12-07",
+        "summary: Finish Improved Judgement and fill your bars",
+        "verdict: Solid: idle is down to 18%.",
+        "top: Take Improved Judgment 2/2 | Judgement came back every 9 s",
+        "top: Put Consecration on a bar | it's in your spellbook, on no bar",
+        "since: First read.",
+        "good: No deaths in 20 fights.",
+        "next: Pull two at a time.",
+        "- item: Reach level 25 | the next talent point | level=25",
+        "- item: Take Improved Judgment | shorter cooldown | talent=Improved Judgment; rank=2",
+        "item: Make a Seal macro | one button for both seals | macro=Seal Swap; body=/cast Seal of the Crusader\\n/cast Seal of Righteousness",
+        "item: Wear shoulders | armor | slot=shoulder; itemLevel=20",
+        "item: Read the Deadmines guide | before you go",
+        "END 13",
+        "```",
+        "Good luck!",
+    }, "\n")
+    local plan, problems, notes = ns.UsePastedAnswer(answer)
+    check(plan and #problems == 0, "a pasted answer with the block is read: " .. table.concat(problems or {}, " "))
+    check(plan.by == "ChatGPT" and plan.read.verdict == "Solid: idle is down to 18%." and #plan.read.top == 2, "bold, code fences and chat text around the block don't get in the way")
+    check(#plan.items == 5 and plan.items[1].level == 25 and plan.items[3].body == "/cast Seal of the Crusader\n/cast Seal of Righteousness", "the steps and their checks are read; \\n in a macro body is a new line")
+    check(plan.items[2].talent == "Improved Judgement" and table.concat(notes, " "):find("Spelling fixed", 1, true), "a misspelled talent is fixed to the game's spelling, and it says so")
+    check(plan.items[4].slot == "Shoulder", "a slot written in lower case is the game's slot")
+    check(ns.Plan() == plan and char.pastedPlan == plan, "the pasted plan is the plan now, kept in the character's own file")
+    local state = ns.PlanState()
+    check(state and #state.items == 5, "it shows as a checklist")
+    check(ns.ResultsKey() ~= nil, "and on the Results page")
+
+    -- A newer plan file wins; pasting again wins back.
+    SecondOpinionPlan = { [me] = { written = "2026-12-08", by = "Claude", summary = "From a file", items = { { text = "Step", why = "x" } } } }
+    check(ns.Plan().by == "Claude", "a new plan file is the newer plan")
+    ns.UsePastedAnswer(answer)
+    check(ns.Plan().by == "ChatGPT", "pasting again makes the pasted one current")
+    SecondOpinionPlan = nil
+
+    -- Problems are said plainly, and nothing is changed.
+    local _, p1 = ns.ParsePlanText("Here's my advice, no block at all.")
+    check(p1[1]:find("no SO-PLAN block", 1, true), "no block: it says to ask for one")
+    local _, p2 = ns.ParsePlanText("SO-PLAN 1 " .. me .. "\nby: X\nitem: A step | why")
+    check(p2[1]:find("no END line", 1, true), "a cut-off paste is caught")
+    local _, p3 = ns.ParsePlanText("SO-PLAN 1 Someone-Else\nby: X\nitem: A step | why\nEND 2")
+    check(p3[1]:find("is for Someone-Else", 1, true), "a plan for another character is refused, by name")
+    check(ns.Plan().by == "ChatGPT", "a refused paste leaves the plan as it was")
+    -- Text in the block is only ever text.
+    local odd = ns.ParsePlanText("SO-PLAN 1 " .. me .. "\nby: X\nitem: os.exit() | SecondOpinionChar = nil\nEND 2")
+    check(odd and odd.items[1].text == "os.exit()" and type(SecondOpinionChar) == "table", "code in the block is just words")
+
+    -- The page: paste, press Use this plan, and Results shows it.
+    local before = #Frames()
+    ns.OpenPaste()
+    local box
+    for i = before + 1, #Frames() do
+        local f = Frames()[i]
+        if f.__scripts.OnEscapePressed and not f.__scripts.OnTextChanged then box = f end
+    end
+    check(box ~= nil, "the paste page has a box to paste into")
+    box:SetText(answer:gsub("ChatGPT", "Gemini"))
+    Button("^Use this plan$").__scripts.OnClick(Button("^Use this plan$"))
+    check(ns.Plan().by == "Gemini" and ns.ResultsCover() and ns.ResultsCover().__shown, "Use this plan takes it, and Results opens")
+    box:SetText("nothing useful")
+    ns.OpenPaste()
+    Button("^Use this plan$").__scripts.OnClick(Button("^Use this plan$"))
+    check(AllTexts():find("no SO-PLAN block", 1, true), "a bad paste says why, on the page")
+
+    -- Plan status: a plan file for other characters only.
+    char.pastedPlan, char.planFrom = nil, nil
+    SecondOpinionPlan = { ["Other-Name"] = { items = {} } }
+    local status = ns.PlanStatus()
+    check(status and status.text:find("Other-Name", 1, true) and status.text:find(me, 1, true), "a plan file for someone else says whose it is")
+    SecondOpinionPlan = nil
+end
+
+-- 0.9.0: "since your plan" gives the AI numbers.
+do
+    local plan = ns.UsePastedAnswer("SO-PLAN 1 " .. ns.FolderName() .. "\nby: Tester\nverdict: ok\nitem: A step | why\nEND 3")
+    check(plan ~= nil, "a small plan pastes")
+    Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 3)
+    IN_COMBAT = true; Fire("PLAYER_REGEN_DISABLED")
+    Wait(0.5); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 1)
+    Wait(6); IN_COMBAT = false; Fire("PLAYER_REGEN_ENABLED")
+    for _ = 1, 6 do RunAfters() end
+    local line = ns.SincePlanLine()
+    check(line and line:find("Since this plan arrived", 1, true) and line:find("1 fight", 1, true), "the report says what happened since the plan arrived: " .. tostring(line))
+    check(ns.BuildReport():find("Since this plan arrived", 1, true), "it's in the report, under the plan")
 end

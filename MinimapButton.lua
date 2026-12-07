@@ -2,7 +2,7 @@ local addonName, ns = ...
 
 -- A button on the minimap's rim. Click: the window (how you're doing).
 -- Right-click: Ask my AI. Drag it around the rim to move it.
--- A number shows the fights recorded since your last check-in.
+-- A number shows the fights recorded since your last marked change.
 
 local button = CreateFrame("Button", addonName .. "MinimapButton", Minimap)
 button:SetSize(31, 31)
@@ -63,7 +63,7 @@ button:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:AddLine("SecondOpinion")
     local n = ns.FightsSinceAsk()
-    GameTooltip:AddLine(n .. " fight" .. (n == 1 and "" or "s") .. " since your last check-in", 0.88, 0.86, 0.80)
+    GameTooltip:AddLine(n .. " fight" .. (n == 1 and "" or "s") .. " since your last change", 0.88, 0.86, 0.80)
     GameTooltip:AddLine("Click: how you're doing", 1, 1, 1)
     GameTooltip:AddLine("Right-click: Ask my AI", 1, 1, 1)
     GameTooltip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)

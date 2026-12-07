@@ -30,13 +30,14 @@ local PLAN_TODO = "Interface\\RaidFrame\\ReadyCheck-Waiting"
 local FIGHT_ICON = "Interface\\Icons\\INV_Sword_04"
 local DEATH_ICON = "Interface\\Icons\\Ability_Rogue_FeignDeath"
 
-local window, list, details, askCover, options, ticks, askBox
+local window, list, details, askCover, options, ticks, askBox, pasteCover, pasteBox
 local periodButtons, checkButton, askButton = {}, nil, nil
 local analysis, chosen, hovered
 local shown = {}
 
 local function DB() return SecondOpinionDB end
-local function Period() return DB().period or "checkin" end
+-- Until a change is marked, "This session" is the natural view.
+local function Period() return DB().period or (ns.Char().lastAsk and "checkin" or "session") end
 
 ---------------------------------------------------------------------------
 -- The details panel
@@ -456,7 +457,7 @@ local function CharacterRows(a)
         end
         rows[#rows + 1] = { kind = "char", icon = AREA_ICON.Experiments, title = "Experiments",
             desc = waiting > 0 and (waiting .. " waiting for fights") or "all judged", status = #experiments .. "",
-            info = { title = "Experiments", sub = "Each check-in, talent change or plan experiment: the " .. ns.EXPERIMENT_FIGHTS .. " fights after it against the 20 before.",
+            info = { title = "Did it help?", sub = "Each change you marked, talent respec or plan test: the " .. ns.EXPERIMENT_FIGHTS .. " fights after it against the 20 before.",
                 saw = table.concat(saw, "\n\n"), sawHead = "Newest first" } }
     end
     -- The last 7 days.
@@ -510,8 +511,8 @@ local function InfoFor(item)
         return { title = it.text, sub = "Your plan" .. (item.plan.by and (" · from " .. tostring(item.plan.by)) or ""),
             saw = it.why, sawHead = "Why", todo = how, todoHead = "How", colour = item.entry.done and L.GREEN or nil }
     elseif item.kind == "start" then
-        return { title = "Getting started", saw = "SecondOpinion records every fight by itself: what you cast and when, what failed and why, the game's damage meter, and any death.",
-            todo = "Fight a few enemies, then come back here. Ask my AI turns it all into a report for Claude, ChatGPT or any AI chat." }
+        return { title = "Getting started", saw = "SecondOpinion records every fight by itself: what you cast and when, what failed and why, the game's damage meter, and any death. Its own advice shows in this list as you play.",
+            todo = "1. Fight a few enemies, then come back here.\n2. Press Ask my AI, then Copy, and paste the report into a chat with any AI (ChatGPT, Claude, Gemini).\n3. Copy its answer and press Paste my AI's answer: its plan shows in this list and ticks itself off, and its read is under Results.\n4. Changed something? Press I changed something. After 15 fights, SecondOpinion says if it helped." }
     end
     return item.info
 end
@@ -564,14 +565,19 @@ end
 local Refresh
 local function Choose(item)
     -- A plan item pressed a second time: tick it, or make its macro.
-    if item and item.kind == "plan" and chosen and chosen.key == item.key and not item.entry.done then
+    if item and item.kind == "plan" and chosen and chosen.key == item.key and (not item.entry.done or not item.entry.auto) then
         local it = item.entry.item
-        if it.macro and it.body then
+        if item.entry.auto and not (it.macro and it.body) then
+            L.SetNotice(window, "SecondOpinion ticks this one itself when it sees it done.", nil, nil, false)
+            if C_Timer then C_Timer.After(5, function() if window:IsShown() then L.SetNotice(window, nil) end end) end
+        elseif it.macro and it.body and not item.entry.done then
             local ok, why = ns.MakePlanMacro(it)
             L.SetNotice(window, ok and ("Made the macro " .. it.macro .. ": open your macros (/macro) to put it on a bar.") or ("Couldn't make it: " .. tostring(why)), nil, nil, false)
             if C_Timer then C_Timer.After(5, function() if window:IsShown() then L.SetNotice(window, nil) end end) end
         elseif not item.entry.auto then
             ns.TogglePlanItem(it)
+            L.SetNotice(window, (item.entry.done and "Unticked: " or "Ticked: ") .. it.text .. (item.entry.done and "" or " (press again to untick)"), nil, nil, false)
+            if C_Timer then C_Timer.After(5, function() if window:IsShown() then L.SetNotice(window, nil) end end) end
         end
         Refresh()
         return
@@ -589,6 +595,10 @@ function Refresh(noSnap)
     analysis = ns.Analyze(Period())
     local a = analysis
     local snap = ns.Char().snapshot or {}
+    if window.resultsButton then
+        local key = ns.ResultsKey and ns.ResultsKey()
+        window.resultsButton:SetLabel((key and ns.Char().resultsSeen ~= key) and "Results (new)" or "Results")
+    end
     window.subtitle:SetText(("%s, level %s %s · %s"):format(tostring(snap.name), tostring(snap.level), tostring(snap.class), a.label or ""))
     for _, button in ipairs(periodButtons) do
         local on = button.key == Period()
@@ -611,7 +621,8 @@ function Refresh(noSnap)
         for _, entry in ipairs(plan.items) do items[#items + 1] = { kind = "plan", entry = entry, plan = plan.plan, key = "plan:" .. entry.item.text } end
         Section(("Your plan (%d of %d done)"):format(plan.done, #plan.items), items)
     end
-    if #a.fights == 0 and #a.findings == 0 then Section("Getting started", { { kind = "start", key = "start" } }) end
+    -- New here (fewer than 3 fights ever): how it works comes first.
+    if #(ns.Char().fights or {}) < 3 then Section("Getting started", { { kind = "start", key = "start" } }) end
     Section("Fix first", groups.fix)
     Section("Worth doing", groups.worth)
     Section("Going well", groups.good)
@@ -641,7 +652,7 @@ function Refresh(noSnap)
     end
     local chips = {
         { "fights", now.all, L.BLUE },
-        { "per second" .. change, now.dps and ns.Fmt(now.dps) or "-", L.GOLD },
+        { "damage/sec" .. change, now.dps and ns.Fmt(now.dps) or "-", L.GOLD },
         { "idle", now.fights > 0 and (now.idlePct .. "%") or "-", now.idlePct >= 25 and RED or now.idlePct >= 15 and L.GOLD or L.GREEN },
         { "deaths", now.deaths, now.deaths > 0 and RED or L.GREY },
     }
@@ -668,7 +679,7 @@ function Refresh(noSnap)
     ShowDetails()
 
     local char = ns.Char()
-    window.foot.hint:SetText(char.lastAskTime and ("Last check-in: " .. char.lastAskTime) or "No check-in yet: Since check-in counts every fight.")
+    window.foot.hint:SetText(char.lastAskTime and ("Last change marked: " .. char.lastAskTime) or "No change marked yet: showing every fight so far.")
 end
 ns.RefreshWindow = function()
     if window and window:IsShown() then pcall(Refresh) end
@@ -706,18 +717,106 @@ local function BuildAsk()
     -- The text box is for the mouse: the controller's cursor passes it by
     -- (it would pop up the on-screen keyboard).
     askBox.padSkip = true
+    -- Copy: the text is selected for Ctrl+C (on a controller this brings
+    -- up the keyboard, so it waits for the press).
+    local copy = L.Button(askCover, "Copy", function()
+        askBox:SetFocus()
+        askBox:HighlightText()
+        L.SetNotice(window, "Selected: press Ctrl+C, then paste it into a chat with your AI.", nil, nil, false)
+        C_Timer.After(6, function() L.SetNotice(window, nil) end)
+    end, nil, 90, 30)
+    copy:SetPoint("BOTTOMLEFT", 16, 14)
     -- Addons can only write files when the UI reloads or the player logs
-    -- out. After the reload SecondOpinion says whether it worked.
-    local save = L.Button(askCover, "Save the file", function()
+    -- out. After the reload SecondOpinion says whether it worked. Never in
+    -- a fight: the reload would cut it off.
+    local save = L.Button(askCover, "Save (reloads)", function()
+        if InCombatLockdown and InCombatLockdown() then
+            L.SetNotice(window, "Not in a fight: press Save again when it's over.", nil, nil, true)
+            return
+        end
         SecondOpinionDB.savePending = time and time() or 0
         if ReloadUI then ReloadUI() end
     end, "go", 140, 30)
-    save:SetPoint("BOTTOMLEFT", 16, 14)
+    save:SetPoint("LEFT", copy, "RIGHT", 10, 0)
     askCover.save = save
     -- Y presses it while this page shows (ahead of Ask my AI underneath).
     if ns.DPad then ns.DPad.Go(save, 0) end
-    local select = L.Button(askCover, "Select all", function() askBox:SetFocus(); askBox:HighlightText() end, nil, 110, 30)
-    select:SetPoint("LEFT", save, "RIGHT", 10, 0)
+    local paste = L.Button(askCover, "Paste my AI's answer", function() ns.OpenPaste() end, nil, 170, 30)
+    paste:SetPoint("LEFT", save, "RIGHT", 10, 0)
+end
+
+---------------------------------------------------------------------------
+-- Paste your AI's answer (Paste.lua reads it)
+---------------------------------------------------------------------------
+
+local function HidePages()
+    if askCover then askCover:Hide() end
+    if pasteCover then pasteCover:Hide() end
+    if options then options:Hide() end
+    local results = ns.ResultsCover and ns.ResultsCover()
+    if results then results:Hide() end
+end
+
+local function BuildPaste()
+    pasteCover = L.Cover(window, "Paste your AI's answer")
+    local intro = L.Text(pasteCover, "GameFontHighlight", "LEFT", true)
+    intro:SetPoint("TOPLEFT", 16, -44)
+    intro:SetPoint("TOPRIGHT", -16, -44)
+    intro:SetText("Copy your AI's whole answer (it ends with a block that starts SO-PLAN and ends with END), click in the box and paste it with Ctrl+V. Then press |cffffd100Use this plan|r. Only that block is read, and nothing in it can run as code.")
+    local box = CreateFrame("Frame", nil, pasteCover)
+    box:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -10)
+    box:SetPoint("BOTTOMRIGHT", -16, 84)
+    L.Fill(box, 0, 0, 0, 0.5)
+    L.Outline(box, 0.3)
+    local scroll = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 6, -6)
+    scroll:SetPoint("BOTTOMRIGHT", -26, 6)
+    pasteBox = CreateFrame("EditBox", nil, scroll)
+    pasteBox:SetMultiLine(true)
+    pasteBox:SetAutoFocus(false)
+    if pasteBox.SetMaxLetters then pasteBox:SetMaxLetters(0) end
+    pasteBox:SetFontObject(ChatFontNormal)
+    pasteBox:SetWidth(L.WIDTH - 90)
+    pasteBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    scroll:SetScrollChild(pasteBox)
+    -- A click anywhere in the box puts the cursor in it.
+    box:EnableMouse(true)
+    box:SetScript("OnMouseDown", function() pasteBox:SetFocus() end)
+    pasteCover.result = L.Text(pasteCover, "GameFontHighlight", "LEFT", true)
+    pasteCover.result:SetPoint("BOTTOMLEFT", 16, 50)
+    pasteCover.result:SetPoint("RIGHT", -16, 0)
+    local use = L.Button(pasteCover, "Use this plan", function()
+        local plan, problems, notes = ns.UsePastedAnswer(pasteBox:GetText() or "")
+        if not plan then
+            pasteCover.result:SetText("|cffff7060" .. table.concat(problems or {}, " ") .. "|r")
+            return
+        end
+        for _, note in ipairs(notes or {}) do ns.Print(note) end
+        pasteBox:SetText("")
+        pasteCover.result:SetText("")
+        pasteCover:Hide()
+        chosen = nil
+        Refresh()
+        ns.OpenResults(window)
+        local steps = #(plan.items or {})
+        L.SetNotice(window, ("Got it: %d step%s from %s%s. Kept at your next /reload or logout."):format(steps, steps == 1 and "" or "s", tostring(plan.by),
+            #(notes or {}) > 0 and (" (" .. #notes .. " note" .. (#notes == 1 and "" or "s") .. " in chat)") or ""), nil, nil, false)
+        C_Timer.After(8, function() if window:IsShown() then L.SetNotice(window, nil) end end)
+        ns.Print(("plan from %s pasted: %d steps. /so results shows it."):format(tostring(plan.by), steps))
+    end, "go", 140, 30)
+    use:SetPoint("BOTTOMLEFT", 16, 14)
+    if ns.DPad then ns.DPad.Go(use, 0) end
+    local clear = L.Button(pasteCover, "Clear", function() pasteBox:SetText(""); pasteCover.result:SetText(""); pasteBox:SetFocus() end, nil, 90, 30)
+    clear:SetPoint("LEFT", use, "RIGHT", 10, 0)
+end
+
+function ns.OpenPaste()
+    if not window then ns.ToggleWindow(true) end
+    if not pasteCover then BuildPaste() end
+    HidePages()
+    pasteCover.result:SetText("")
+    pasteCover:Show()
+    if not (ns.DPad and ns.DPad.PadUI and ns.DPad.PadUI()) then pasteBox:SetFocus() end
 end
 
 local function OpenAsk()
@@ -731,11 +830,9 @@ local function OpenAsk()
     askCover.text = text
     askBox:SetText(text)
     local detail = #a.fights > 15 and (", the newest 15 in detail") or ""
-    askCover.intro:SetText(("Your report is ready: %s (%d fight%s%s), your last 30 days, talents, gear, bars and macros.\n1. Press |cffffd100Save the file|r (your UI reloads to write it; logging out writes it too).\n2. Tell an AI that can read files on this computer (Claude's desktop app, for one): |cffffffff\"Read %s and coach me.\"|r In a web chat, upload that file.\n|cffaaaaaaOr copy the text below.|r"):format(
-        (a.label or ""):lower(), #a.fights, #a.fights == 1 and "" or "s", detail, ns.ReportFilePath()))
-    if options then options:Hide() end
-    local results = ns.ResultsCover and ns.ResultsCover()
-    if results then results:Hide() end
+    askCover.intro:SetText(("Your report is ready: %s (%d fight%s%s), your last 30 days, talents, gear, bars and macros.\n|cffffd1001.|r Give it to your AI: press |cffffd100Copy|r and paste it into a chat (ChatGPT, Claude, Gemini...). Or press |cffffd100Save (reloads)|r and tell an AI app that reads files: |cffffffff\"Read %s\"|r\n|cffffd1002.|r Ask: |cffffffff\"%s\"|r\n|cffffd1003.|r Copy its whole answer and press |cffffd100Paste my AI's answer|r. Your plan and its read show under Results."):format(
+        (a.label or ""):lower(), #a.fights, #a.fights == 1 and "" or "s", detail, ns.ReportFilePath(), ns.ASK_PROMPT))
+    HidePages()
     askCover:Show()
     -- On a controller the box isn't focused: it would bring up the keyboard.
     if not (ns.DPad and ns.DPad.PadUI and ns.DPad.PadUI()) then
@@ -787,16 +884,12 @@ end
 
 local function Create()
     window = L.Window({ name = addonName .. "Window", title = "SecondOpinion", icon = ns.ICON, accent = ACCENT, db = SecondOpinionDB })
-    window:SetScript("OnHide", function()
-        if askCover then askCover:Hide() end
-        if options then options:Hide() end
-        local results = ns.ResultsCover and ns.ResultsCover()
-        if results then results:Hide() end
-    end)
+    window:SetScript("OnHide", HidePages)
     if ns.CloseWithPadB then ns.CloseWithPadB(window, addonName .. "Window") end
     if SecondOpinionDB.big then window:SetScale(1.2) end
     -- B (and Escape's close handler) leaves a page over the window first.
     window.padBack = function()
+        if pasteCover and pasteCover:IsShown() then pasteCover:Hide(); return true end
         if askCover and askCover:IsShown() then askCover:Hide(); return true end
         if options and options:IsShown() then options:Hide(); return true end
         local results = ns.ResultsCover and ns.ResultsCover()
@@ -805,10 +898,9 @@ local function Create()
     end
 
     local optionsButton = L.Button(window.head, "Options", function()
-        if askCover then askCover:Hide() end
-        local results = ns.ResultsCover and ns.ResultsCover()
-        if results then results:Hide() end
-        if options:IsShown() then options:Hide() else options:Show() end
+        local open = options:IsShown()
+        HidePages()
+        if not open then options:Show() end
     end, nil, 84, 30)
     optionsButton:SetPoint("RIGHT", window.close, "LEFT", -8, 0)
     local anchor = optionsButton
@@ -845,21 +937,21 @@ local function Create()
     -- Check in: start counting fresh from now. Pressed again within a
     -- minute (it says "Undo check-in" then), it puts the old mark back.
     local undoUntil = 0
-    checkButton = L.Button(window.foot, "Check in now", function()
+    checkButton = L.Button(window.foot, "I changed something", function()
         local now = GetTime and GetTime() or 0
         if now < undoUntil and ns.UndoCheckIn() then
             undoUntil = 0
-            checkButton:SetLabel("Check in now")
-            L.SetNotice(window, "Check-in undone: Since check-in counts from your earlier mark again.", nil, nil, false)
-            ns.Print("check-in undone.")
+            checkButton:SetLabel("I changed something")
+            L.SetNotice(window, "Undone: Since my change counts from your earlier mark again.", nil, nil, false)
+            ns.Print("change mark undone.")
         else
             ns.CheckIn()
             undoUntil = now + 60
-            checkButton:SetLabel("Undo check-in")
-            L.SetNotice(window, "Checked in: Since check-in counts from here. Play a while, then come back.", nil, nil, false)
-            ns.Print("checked in: Since check-in counts from here. Press Undo check-in within a minute to take it back.")
+            checkButton:SetLabel("Undo")
+            L.SetNotice(window, "Marked. Play 15 fights and SecondOpinion will tell you if it helped (under Did it help?).", nil, nil, false)
+            ns.Print("change marked: play 15 fights and SecondOpinion will tell you if it helped. Press Undo within a minute to take it back.")
             C_Timer.After(60, function()
-                if (GetTime and GetTime() or 0) >= undoUntil then checkButton:SetLabel("Check in now") end
+                if (GetTime and GetTime() or 0) >= undoUntil then checkButton:SetLabel("I changed something") end
             end)
         end
         SecondOpinionDB.period = "checkin"
@@ -872,19 +964,19 @@ local function Create()
         checkButton:HookScript("OnEnter", function(self)
             if not GameTooltip then return end
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText("Check in now")
-            GameTooltip:AddLine("Start counting fresh: Since check-in then shows only the fights from now on. Do it after you've read the advice and changed something, to see if it helped.", 1, 1, 1, true)
+            GameTooltip:SetText("I changed something")
+            GameTooltip:AddLine("Press it after you change something (talents, gear, how you play). SecondOpinion compares the next 15 fights with the 20 before and tells you if it helped. Since my change then shows only the fights from now on.", 1, 1, 1, true)
             GameTooltip:Show()
         end)
         checkButton:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end
     -- Results: your AI's read beside SecondOpinion's own numbers.
     local resultsButton = L.Button(window.foot, "Results", function()
-        if askCover then askCover:Hide() end
-        if options then options:Hide() end
+        HidePages()
         ns.OpenResults(window)
     end, nil, 100, 34)
     resultsButton:SetPoint("LEFT", checkButton, "RIGHT", L.GAP, 0)
+    window.resultsButton = resultsButton
     window.foot.hint:SetWidth(260)
     BuildOptions()
 end
@@ -904,8 +996,7 @@ end
 
 function ns.ShowResults()
     ns.ToggleWindow(true)
-    if askCover then askCover:Hide() end
-    if options then options:Hide() end
+    HidePages()
     ns.OpenResults(window)
 end
 

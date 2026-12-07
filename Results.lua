@@ -159,11 +159,14 @@ local function AISide(col)
     local read, plan = ns.AIRead()
     if not plan then
         Text(col, "No read from your AI yet", "GameFontNormalLarge", { 1, 0.92, 0.78 })
-        Text(col, "1. Press Ask my AI, then Save the file.\n2. Give the report to an AI that can write files (the Claude desktop app, for one) and ask: \"Coach me, and write me a SecondOpinion plan with your read.\"\n3. Restart the game the first time (later, a /reload). Your AI's read shows here, and this page opens by itself when there's something new.", "GameFontHighlight", nil, 10)
+        local okS, status = pcall(ns.PlanStatus)
+        if okS and status and status.text then Text(col, status.text, "GameFontHighlight", { 1, 0.6, 0.45 }, 8) end
+        Text(col, ("1. Press Ask my AI, then Copy, and paste the report into a chat with your AI.\n2. Ask: \"%s\"\n3. Copy its whole answer and press Paste my AI's answer (below). Your AI's read shows here, and its plan in your list."):format(ns.ASK_PROMPT), "GameFontHighlight", nil, 10)
         return
     end
     local by = tostring(plan.by or "your AI")
-    Text(col, "From " .. by .. ", " .. tostring(plan.written or "?"), "GameFontHighlightSmall", L.GREY)
+    Head(col, "Your AI says")
+    Text(col, "From " .. by .. ", " .. tostring(plan.written or "?") .. (plan.pasted and " (pasted)" or ""), "GameFontHighlightSmall", L.GREY)
     if not read then
         Text(col, tostring(plan.summary or "Your plan"), "GameFontNormalLarge", { 1, 0.92, 0.78 }, 6)
         Text(col, by .. " wrote you a plan (right) but no read. Ask it to add one next time: the report says how.", "GameFontHighlight", nil, 10)
@@ -171,7 +174,7 @@ local function AISide(col)
     end
     Text(col, tostring(read.verdict or plan.summary or ""), "GameFontNormalLarge", { 1, 0.92, 0.78 }, 6)
     if type(read.top) == "table" and #read.top > 0 then
-        Head(col, "Change first")
+        Head(col, "Fix first")
         for i, entry in ipairs(read.top) do
             if i > 3 then break end
             if type(entry) == "table" then
@@ -187,7 +190,7 @@ local function AISide(col)
         Text(col, tostring(read.since))
     end
     if read.good then
-        Head(col, "Going well")
+        Head(col, "Going well, says your AI")
         Text(col, tostring(read.good), nil, L.GREEN)
     end
     if read.next then
@@ -197,11 +200,12 @@ local function AISide(col)
 end
 
 local function NumbersSide(col)
+    Head(col, "SecondOpinion measured")
     -- The period's counts.
     local okA, a = pcall(ns.Analyze, SecondOpinionDB.period or "checkin")
     if okA and a and a.now then
         local now = a.now
-        Text(col, ("%s: %d fights, %s damage per second, idle %s, %d deaths"):format(a.label or "", now.all or 0,
+        Text(col, ("%s: %d fights, %s damage/sec, idle %s, %d deaths"):format(a.label or "", now.all or 0,
             now.dps and ns.Fmt(now.dps) or "-", now.fights > 0 and (now.idlePct .. "%") or "-", now.deaths or 0),
             "GameFontHighlightSmall", L.GREY)
     end
@@ -266,6 +270,8 @@ local function Build(window)
     cover.more:SetPoint("BOTTOMLEFT", 16, 14)
     cover.ask = L.Button(cover, "Ask my AI", function() cover:Hide(); if ns.OpenAsk then ns.OpenAsk() end end, nil, 110, 30)
     cover.ask:SetPoint("LEFT", cover.more, "RIGHT", 10, 0)
+    cover.paste = L.Button(cover, "Paste my AI's answer", function() if ns.OpenPaste then ns.OpenPaste() end end, nil, 170, 30)
+    cover.paste:SetPoint("LEFT", cover.ask, "RIGHT", 10, 0)
 end
 
 function ns.OpenResults(window)

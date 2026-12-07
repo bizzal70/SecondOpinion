@@ -12,9 +12,9 @@ local addonName, ns = ...
 -- }
 
 ns.PERIODS = {
-    { key = "checkin", label = "Since check-in" },
+    { key = "checkin", label = "Since my change" },
     { key = "session", label = "This session" },
-    { key = "recent", label = "Last 20" },
+    { key = "recent", label = "Last 20 fights" },
 }
 
 -- A fight too small to judge (a critter, one hit): left out of the averages.
@@ -386,9 +386,9 @@ function ns.Analyze(period)
         if now.time > 0 and now.idlePct >= 15 then
             Add(now.idlePct >= 25 and "fix" or "worth", "Rotation",
                 ("Idle %d%% of fight time"):format(now.idlePct),
-                ("%s of %s seconds of fighting passed with nothing cast (counting a global cooldown after each cast, and waits for your cooldowns, as busy). The longest stall after a first spell was %ss.%s"):format(
+                ("For %s of %s seconds of fighting you pressed nothing you could have. Longest gap: %s seconds. (A global cooldown after each press, and waiting for your cooldowns, don't count.)%s"):format(
                     Fmt(now.idle), Fmt(now.time), Fmt(now.stall), note),
-                "Between your big spells, keep pressing your main attack or filler. If you're waiting on cooldowns, a one-button rotation macro (MacroKit) keeps something going.",
+                "Between your big spells, keep pressing your main attack or a filler spell. MacroKit has one-button rotation macros that do this for you.",
                 now.idlest)
         elseif before.fights >= 2 and before.time > 0 and before.idlePct - now.idlePct >= 5 then
             Add("good", "Rotation", ("Idle time down to %d%%"):format(now.idlePct),
@@ -565,7 +565,7 @@ function ns.Analyze(period)
                 (many and "These began within a few fights of each other, so they're judged together. " or "")
                     .. ("SecondOpinion compared the %d fights after %s with the 20 before. %s"):format(ns.EXPERIMENT_FIGHTS, many and "them" or "it", e.verdict),
                 e.mood == "worse" and "Think about going back to what you had, or ask your AI why it didn't work."
-                    or e.mood == "better" and "Keep it. Check in again after your next change."
+                    or e.mood == "better" and "Keep it. Press I changed something after your next change."
                     or "Neither better nor worse: keep it if you like it, or try something else.")
         end
     end
@@ -617,7 +617,7 @@ function ns.AfterFightLine(f)
     local parts = {}
     if dps then
         local change = average and average > 0 and Pct(dps - average, average)
-        parts[#parts + 1] = Fmt(dps) .. " a second" .. (change and (change >= 0 and (", up " .. change .. "% on your average") or (", down " .. -change .. "% on your average")) or "")
+        parts[#parts + 1] = Fmt(dps) .. " damage a second" .. (change and (change >= 0 and (", " .. change .. "% above your average") or (", " .. -change .. "% below your average")) or "")
     end
     parts[#parts + 1] = "idle " .. Pct(n.idle, n.time) .. "%"
     local failed = 0
@@ -635,7 +635,7 @@ function ns.CheckIn()
     char.lastAskTime = date("%H:%M %d %b")
     -- Did what you changed help? The fights from here answer it.
     if ns.StartExperiment then
-        ns.StartExperiment("Your changes at the check-in of " .. char.lastAskTime, "checkin")
+        ns.StartExperiment("Your change at " .. char.lastAskTime, "checkin")
         char.undoAsk[3] = true
     end
     -- The number on the minimap button starts again from 0.

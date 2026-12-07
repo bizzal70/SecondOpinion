@@ -218,29 +218,17 @@ SlashCmdList.SECONDOPINION = function(msg)
         ns.Print(SecondOpinionDB.minimapButton ~= false and "minimap button shown." or "minimap button hidden (/so button brings it back).")
     elseif msg == "ask" or msg == "ai" then
         ns.ShowAsk()
-    elseif msg == "checkin" or msg == "check in" then
+    elseif msg == "checkin" or msg == "check in" or msg == "change" then
         ns.CheckIn()
-        ns.Print("checked in: Since check-in counts from here.")
+        ns.Print("change marked: play 15 fights and SecondOpinion will tell you if it helped.")
         if ns.RefreshWindow then ns.RefreshWindow() end
     elseif msg == "results" then
         if ns.ShowResults then ns.ShowResults() end
-    elseif msg == "logtest" then
-        -- Can an addon write to the game's own log files (Logs folder)
-        -- right away, with no /reload? This finds out.
-        local mark = "SecondOpinion log test " .. date("%Y-%m-%d %H:%M:%S")
-        local tried = {}
-        for _, name in ipairs({ "LogMessage", "LogWarningMessage", "LogErrorMessage" }) do
-            local fn = C_Log and C_Log[name]
-            if fn then
-                local ok, err = pcall(fn, mark .. " (" .. name .. ")")
-                tried[#tried + 1] = name .. (ok and " sent" or (" failed: " .. tostring(err)))
-            else
-                tried[#tried + 1] = name .. " missing"
-            end
-        end
-        ns.Print("log test '" .. mark .. "': " .. table.concat(tried, "; ") .. ". Look for that line in the game's Logs folder.")
+    elseif msg == "paste" then
+        if ns.OpenPaste then ns.OpenPaste() end
     elseif msg == "help" or msg == "?" then
-        ns.Print("/so opens the window; /so ask: the report for your AI; /so checkin: start a new check-in; /so results: your AI's read; /so button: the minimap button; /so clear: forget this character's fights. Found a bug? /so errors.")
+        ns.Print("how it works: 1. Play: every fight is recorded. 2. Ask my AI: copy your report into any AI chat. 3. Paste my AI's answer: its read and plan show in the game. 4. I changed something: after 15 fights you see if it helped.")
+        ns.Print("/so opens the window. /so ask: your report, to give your AI. /so paste: paste your AI's answer back. /so results: your AI's read and plan beside SecondOpinion's numbers. /so change: mark a change, to see if it helps. /so button: the minimap button. /so clear: forget this character's fights. Found a bug? /so errors.")
     else
         ns.ToggleWindow()
     end

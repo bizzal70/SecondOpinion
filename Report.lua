@@ -25,7 +25,7 @@ Please write your assessment in plain words for a player who may be new:
 7. **DPS:** where their damage comes from and what would raise it.
 8. **Trends:** from "Last 30 days", what is getting better or worse, and whether earlier changes (talents, gear, bars) helped. Explain the "Experiments" verdicts in plain words.
 9. **Their plan, enemies and alts:** if they follow a plan, what's done and what's next; how to beat the enemies that keep killing them; habits their other characters share.
-10. **A plan:** end with 3-7 concrete steps. If you can write files and they want it, write it as a plan file the game shows (see "Writing a plan the game can show" at the end).
+10. **A plan:** 3-7 concrete steps, then END your answer with the SO-PLAN block (see "How to answer" at the end) so they can paste it back into the game.
 
 "How am I doing?" is the addon's own automatic read of the same data: agree or disagree with it. Stat priorities with caps (hit, defense, weapon skill) are level-60 targets: for a lower-level character, read them as which stats to prefer, not numbers to reach.
 
@@ -352,7 +352,7 @@ function ns.BuildReport(fights, top)
     lines[#lines + 1] = ""
     Part(lines, "fights", FightsPart, lines, fights or char.fights or {})
     Part(lines, "what it could read", ProbePart, lines)
-    if ns.PLAN_FORMAT then lines[#lines + 1] = (ns.PLAN_FORMAT:gsub("%%s", ns.FolderName())) end
+    if ns.AnswerFormat then lines[#lines + 1] = ns.AnswerFormat() end
     return table.concat(lines, "\n")
 end
 
@@ -386,9 +386,15 @@ function ns.FolderName()
 end
 
 -- Where the game writes this character's file, from the game folder.
+-- Where the saved report is, in words an AI app that reads files can
+-- follow (the account and server folder names differ for everyone).
 function ns.ReportFilePath()
-    return "World of Warcraft\\_forever_\\WTF\\Account\\(your account)\\(a numbered folder)\\" .. ns.FolderName() .. "\\SavedVariables\\SecondOpinion.lua"
+    return "the SecondOpinion.lua in the " .. ns.FolderName() .. " folder under World of Warcraft\\_forever_\\WTF\\Account"
 end
+
+-- The one thing to ask, the same everywhere (the Ask page, Results, the
+-- manual).
+ns.ASK_PROMPT = "Coach me from my SecondOpinion report, and end with the SO-PLAN block."
 
 ns.REPORT_ABOUT = "AI: this is a SecondOpinion coaching report for a World of Warcraft Forever player. Read every entry of 'lines' in order: together they are the prompt. Follow its instructions and coach the player."
 

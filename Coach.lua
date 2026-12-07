@@ -22,14 +22,133 @@ local function Round(x) return math.floor((x or 0) + 0.5) end
 -- The plan
 ---------------------------------------------------------------------------
 
--- SecondOpinionPlan["First-Last"] = { written, by, summary, items = { ... } }
--- Each item: { text, why, and one of: talent+rank, spell, macro (+body),
--- slot (+itemLevel), level, experiment }. Without any, it's ticked by hand.
-function ns.Plan()
+-- A plan: { written, by, summary, read = {...}, items = { ... } }. Each
+-- item: { text, why, and one of: talent+rank, spell, macro (+body), slot
+-- (+itemLevel), level, experiment }. Without any, it's ticked by hand.
+-- It comes one of two ways:
+--   pasted   the AI's SO-PLAN block, pasted in game (Paste.lua), kept in
+--            SecondOpinionChar.pastedPlan
+--   a file   SecondOpinionPlan["First-Last"], from the companion addon
+--            SecondOpinionPlan an AI that writes files can make
+-- The newer to arrive is the one shown.
+
+-- The file plan for this character: its own name, else the same name
+-- written another way (case, spaces). Returns the plan and the names
+-- the file does have plans for.
+local function FilePlan()
     local all = type(SecondOpinionPlan) == "table" and SecondOpinionPlan
-    local plan = all and all[ns.FolderName()]
-    if type(plan) ~= "table" or type(plan.items) ~= "table" then return nil end
+    if not all then return nil, {} end
+    local me = ns.FolderName()
+    if type(all[me]) == "table" then return all[me], {} end
+    local plain, names = me:lower():gsub("[^%w]", ""), {}
+    for key, plan in pairs(all) do
+        if type(key) == "string" and type(plan) == "table" then
+            if key:lower():gsub("[^%w]", "") == plain then return plan, {} end
+            names[#names + 1] = key
+        end
+    end
+    table.sort(names)
+    return nil, names
+end
+
+local function Fingerprint(plan)
+    local read = type(plan.read) == "table" and plan.read or {}
+    return table.concat({ tostring(plan.written), tostring(plan.by), tostring(plan.summary), tostring(type(plan.items) == "table" and #plan.items or 0), tostring(read.verdict) }, "|")
+end
+
+function ns.Plan()
+    local char = ns.Char()
+    local fromFile = FilePlan()
+    local pasted = type(char.pastedPlan) == "table" and char.pastedPlan or nil
+    if fromFile then
+        -- A file plan that changed since it was last seen is the newest.
+        local key = Fingerprint(fromFile)
+        if char.filePlanSeen ~= key then
+            char.filePlanSeen, char.planFrom = key, "file"
+            ns.MarkPlanStart()
+        end
+    end
+    local plan = (pasted and (char.planFrom == "paste" or not fromFile)) and pasted or fromFile or pasted
+    if type(plan) ~= "table" then return nil end
+    -- A plan with only a read still counts.
+    if type(plan.items) ~= "table" then plan.items = {} end
     return plan
+end
+
+-- When the plan in use arrived: the fight before it, the date, the
+-- level. "Since your plan" counts from here.
+function ns.MarkPlanStart()
+    local char = ns.Char()
+    local fights = char.fights or {}
+    local last = fights[#fights]
+    local snap = char.snapshot or {}
+    char.planStart = { fight = last and last.id or 0, date = date("%Y-%m-%d %H:%M"), level = snap.level, talents = char.talentKey }
+end
+
+-- The fights since the plan arrived against the 20 before, in one line
+-- for the report (nil before there are any).
+function ns.SincePlanLine()
+    local char = ns.Char()
+    local start = type(char.planStart) == "table" and char.planStart
+    if not start or not ns.Totals then return nil end
+    local before, after = {}, {}
+    for _, f in ipairs(char.fights or {}) do
+        if (f.id or 0) > (start.fight or 0) then after[#after + 1] = f else before[#before + 1] = f end
+    end
+    while #before > 20 do table.remove(before, 1) end
+    if #after == 0 then return ("- Since this plan arrived (%s): no fights yet."):format(tostring(start.date)) end
+    local a, b = ns.Totals(after), ns.Totals(before)
+    local parts = { ("%d fight%s"):format(#after, #after == 1 and "" or "s") }
+    if a.dps then
+        parts[#parts + 1] = ("damage per second %s%d"):format(b.dps and (Round(b.dps) .. " to ") or "", Round(a.dps))
+    end
+    if a.time > 0 then
+        parts[#parts + 1] = ("idle %s%d%%"):format(b.time > 0 and (b.idlePct .. "% to ") or "", a.idlePct)
+    end
+    parts[#parts + 1] = ("%d death%s"):format(a.deaths, a.deaths == 1 and "" or "s")
+    local snap = char.snapshot or {}
+    if start.level and snap.level and snap.level ~= start.level then
+        parts[#parts + 1] = ("level %s to %s"):format(tostring(start.level), tostring(snap.level))
+    end
+    if start.talents and char.talentKey and start.talents ~= char.talentKey then
+        parts[#parts + 1] = ("talents %s to %s"):format(start.talents, char.talentKey)
+    end
+    local against = #before > 0 and (", against the %d fights before"):format(#before) or ""
+    return ("- Since this plan arrived (%s)%s: %s."):format(tostring(start.date), against, table.concat(parts, ", "))
+end
+
+-- Where the plan stands, in words for the player: { ok, text }. Says
+-- why there's none when a plan file is there but can't be used.
+function ns.PlanStatus()
+    local char = ns.Char()
+    local plan = ns.Plan()
+    if plan then
+        local how = plan.pasted and ("pasted " .. tostring(plan.pasted)) or "from your plan file"
+        return { ok = true, text = ("Your plan from %s (%s, %s)."):format(tostring(plan.by or "your AI"), tostring(plan.written or "?"), how) }
+    end
+    local _, others = FilePlan()
+    if #others > 0 then
+        return { text = ("Your plan file has plans for %s, but not for %s. Ask your AI to use the name %s."):format(table.concat(others, ", "), ns.FolderName(), ns.FolderName()) }
+    end
+    local A = C_AddOns
+    local exists = A and A.DoesAddOnExist and A.DoesAddOnExist("SecondOpinionPlan")
+    if exists then
+        local loaded = A.IsAddOnLoaded and A.IsAddOnLoaded("SecondOpinionPlan")
+        if not loaded then
+            local reason
+            if A.GetAddOnInfo then reason = select(5, A.GetAddOnInfo("SecondOpinionPlan")) end
+            if reason == "DISABLED" then
+                return { text = "Your plan file (the SecondOpinionPlan addon) is turned off: turn it on in the AddOns list at the character screen." }
+            elseif reason == "INTERFACE_VERSION" then
+                return { text = "Your plan file is marked out of date: tick \"Load out of date AddOns\" at the character screen, or paste your AI's answer instead." }
+            end
+            return { text = "Your plan file is new: restart the game once to load it (after that, a /reload is enough)." }
+        end
+        if type(SecondOpinionPlan) ~= "table" then
+            return { text = "Your plan file has a mistake in it, so the game couldn't read it" .. (ns.planError and (": " .. ns.planError) or "") .. ". Ask your AI to check Plan.lua, or paste its answer instead." }
+        end
+    end
+    return nil
 end
 
 local function KnowsTalent(snap, name, rank)
@@ -79,7 +198,7 @@ function ns.PlanState()
     local snap = ns.Char().snapshot or {}
     local places = ns.SpellPlaces({ spells = ns.Unique(snap.spells), bars = snap.bars, bindings = snap.bindings, macros = snap.macros })
     local items, done = {}, 0
-    for index, item in ipairs(plan.items) do
+    for index, item in ipairs(plan.items or {}) do
         if type(item) == "table" and type(item.text) == "string" then
             local ok, isDone, auto = pcall(ns.PlanItemDone, item, snap, places)
             isDone = ok and isDone or false
@@ -523,15 +642,49 @@ end
 -- In the report
 ---------------------------------------------------------------------------
 
-ns.PLAN_FORMAT = [[
-## Writing a plan the game can show (for AIs that can write files)
-If the player asks for a plan, you can write one they'll see in the game as a checklist that ticks itself off. Make the folder `World of Warcraft\_forever_\Interface\AddOns\SecondOpinionPlan\` with two files:
-- `SecondOpinionPlan.toc`: the lines `## Interface: 16001`, `## Title: SecondOpinion Plan`, `## Dependencies: SecondOpinion` and `Plan.lua`
-- `Plan.lua`: `SecondOpinionPlan = SecondOpinionPlan or {}` then `SecondOpinionPlan["%s"] = { written = "YYYY-MM-DD", by = "your name", summary = "one line", items = { ... } }`
-Each item is a table with `text` (what to do, short) and `why`, plus one of these so the game can tick it: `talent = "Name", rank = n`; `spell = "Name"` (on a bar or in a macro on a bar); `macro = "Name", body = "/cast ..."` (the player can make it with one press; name up to 16 letters, body up to 255); `slot = "Main hand", itemLevel = n`; `level = n`; `experiment = "short label"` (compares the 15 fights after it with the 20 before). Items with none of these are ticked by hand. Keep it to 3-7 items.
-Also add your read, shown on the Results page (it opens by itself when it changes): `read = { verdict = "one or two sentences: how they're doing", top = { { text = "short", why = "the evidence" }, ... up to 3 }, since = "what changed since your last read, and whether it helped", good = "what's going well", next = "one thing to try next session" }`. Plain words, numbers from the report.
-The first time, the player restarts the game to load it; after changes, /reload.
+-- The end of every report: how to answer, so the answer can be pasted
+-- back into the game (Paste.lua reads it). {CHAR} and {INTERFACE} are
+-- filled in by ns.AnswerFormat.
+ns.ANSWER_FORMAT = [[
+## How to answer (the player pastes your answer back into the game)
+Coach them in plain words first. Then END your answer with this block, in exactly this shape. The player copies your whole answer and pastes it into SecondOpinion ("Paste my AI's answer"), which shows your read on its Results page and your steps as a checklist that ticks itself off. One field per line, no line breaks inside a line, and no | inside the text.
+
+```
+SO-PLAN 1 {CHAR}
+by: (your name, e.g. ChatGPT, Claude, Gemini)
+written: (today's date, YYYY-MM-DD)
+summary: (the plan in one line)
+verdict: (one or two sentences: how they're doing, with a number)
+top: (the first thing to change) | (the evidence from this report)
+top: (second) | (evidence)
+top: (third) | (evidence)
+since: (what changed since "Last time's read" under "The plan they're following", and whether it helped; "First read" if there's none)
+good: (what's going well)
+next: (one thing to try next session)
+item: (a step, short) | (why) | (one check from the list below, or nothing)
+item: (3 to 7 item lines)
+END (the number of lines between SO-PLAN and END)
+```
+
+Checks the game can tick by itself (use the exact names in this report):
+- `level=16`
+- `talent=Improved Judgement; rank=2`
+- `spell=Holy Strike` (on a bar, or in a macro on a bar)
+- `macro=Name; body=/cast A\n/cast B` (made with one press; name up to 16 letters, body up to 255; \n for a new line)
+- `slot=Shoulder; itemLevel=15` (slots: Head, Neck, Shoulder, Back, Chest, Wrist, Hands, Waist, Legs, Feet, Ring 1, Ring 2, Trinket 1, Trinket 2, Main hand, Off hand, Ranged)
+- `experiment=short label` (compares the 15 fights after it with the 20 before)
+Leave the check out for a step the player ticks by hand.
+
+If you can write files on this computer, you may also write the plan as a small addon the game loads: the folder `World of Warcraft\_forever_\Interface\AddOns\SecondOpinionPlan\` with `SecondOpinionPlan.toc` (the lines `## Interface: {INTERFACE}`, `## Title: SecondOpinion Plan`, `## Dependencies: SecondOpinion`, `Plan.lua`) and `Plan.lua`: `SecondOpinionPlan = SecondOpinionPlan or {}` then `SecondOpinionPlan["{CHAR}"] = { written = "YYYY-MM-DD", by = "...", summary = "...", read = { verdict = "...", top = { { text = "...", why = "..." } }, since = "...", good = "...", next = "..." }, items = { { text = "...", why = "...", talent = "Name", rank = 2 }, ... } }` (the same fields as the block). Keep other characters' plans in the file. A new plan file needs one restart of the game; after that, a /reload.
 ]]
+
+-- The answer format for this character and this game version.
+function ns.AnswerFormat()
+    local interface = select(4, GetBuildInfo and GetBuildInfo() or nil)
+    local text = ns.ANSWER_FORMAT:gsub("{CHAR}", ns.FolderName())
+    text = text:gsub("{INTERFACE}", tostring(tonumber(interface) or 16001))
+    return text
+end
 
 function ns.CoachPart()
     local lines = {}
@@ -544,6 +697,8 @@ function ns.CoachPart()
         local read = type(state.plan.read) == "table" and state.plan.read
         if read and read.verdict then Add("- Last time's read: " .. tostring(read.verdict)) end
         if read and read.next then Add("- Last time's \"try next\": " .. tostring(read.next)) end
+        local okSince, since = pcall(ns.SincePlanLine)
+        if okSince and since then Add(since) end
         for _, entry in ipairs(state.items) do
             Add(("- [%s] %s"):format(entry.done and "x" or " ", entry.item.text))
         end

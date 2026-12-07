@@ -1,49 +1,43 @@
 # SecondOpinion
 
-**SecondOpinion is a coach for World of Warcraft: Forever** (client 1.60.x). It records your fights and your character, shows what to fix first (with the evidence), and writes a report for **your own AI** (Claude, ChatGPT, Gemini, Copilot or any other) to coach you from. It keeps the last 30 days for each character, so you and your AI can see what's getting better.
+**SecondOpinion is a coach for World of Warcraft: Forever** (client 1.60.x). It watches your fights and your character, tells you what to fix first (with the numbers to back it up), and writes a report for **your own AI** (ChatGPT, Claude, Gemini, Copilot or any other). Paste the AI's answer back in, and the game shows its advice as a checklist that ticks itself off as you play.
 
-Nothing is sent anywhere. Everything stays on your computer until you decide to give it to an AI.
+Nothing is sent anywhere. Everything stays on your computer until you choose to give it to an AI.
 
-## Quick start (2 minutes)
+## How it works: the loop
 
-1. Install it and **start the game**. After an update that says "restart once", quit and start again: a /reload isn't enough.
-2. Play normally. SecondOpinion records every fight by itself.
-3. Click the **spyglass by the minimap** (or type `/so`) to see how you're doing.
-4. Press **Ask my AI**, then **Save the file**. Your UI reloads and chat says "report saved".
-5. Give the report to your AI (see below) and ask it to coach you.
+1. **Play.** SecondOpinion records every fight by itself. You don't press anything.
+2. **Ask my AI.** Copy your report into any AI chat.
+3. **Paste the answer back.** The AI's read shows on the **Results** page and its steps become your plan.
+4. **Change something, and tell SecondOpinion.** Press **I changed something**. After 15 fights it tells you whether it helped.
 
-## The window
+Then repeat. Your AI sees your last 30 days each time, so it can tell you what's working.
 
-- **Your plan** (if your AI wrote you one): a checklist that ticks itself off as you do things.
-- **Results**: your AI's read (how you're doing, what to change first, what changed since last time, what to try next) beside SecondOpinion's own numbers: your plan's progress, "did it help?" verdicts and your last 30 days as two small charts. It opens by itself after a reload or login when your AI has written something new.
-- **Fix first, Worth doing, Going well**: each finding says what was seen (with numbers) and what to do.
-- **Your fights**: a timeline of your casts (red = nothing cast), damage by spell, the last hits before a death, and your best fight against the same enemy underneath.
-- **Your character**: talents against researched Forever builds, gear, action bars and macros, crafted upgrades your own characters can make, experiments, your last 7 and 30 days, and leveling pace (with SessionRecap).
-- At the top, pick the period: **Since check-in**, **This session** or **Last 20** fights.
+## Your first 5 minutes
 
-## Give the report to your AI
+1. Install it and **start the game**. (After an update that adds files, quit and start again once: a /reload isn't enough.)
+2. Fight a few enemies.
+3. Click the **spyglass by the minimap**, or type `/so`. With fewer than 3 fights, the window shows a short "Getting started" guide. After that it shows what to fix first.
 
-Each character has its own report file:
+## Talk to your AI (any AI chat works)
+
+1. Press **Ask my AI** at the bottom of the window (`/so ask`; **Y** on a controller).
+2. Press **Copy**, then **Ctrl+C**.
+3. Open your AI's chat in a browser or app, paste (**Ctrl+V**) and send. The report already tells the AI what to do. A good thing to say with it: *"Coach me from my SecondOpinion report, and end with the SO-PLAN block."*
+4. When the AI answers, copy **its whole answer**.
+5. Back in the game, press **Paste my AI's answer** (on the Ask page or Results page, or `/so paste`). Click in the box, press **Ctrl+V** and press **Use this plan**.
+
+That's it. The Results page now shows your AI's read beside SecondOpinion's own numbers, and the plan sits at the top of the window.
+
+**What gets read.** Only the block at the end of the answer that starts `SO-PLAN` and ends `END`. It's read as plain text: nothing in it can run as code. If the AI left it out, ask: *"Please add the SO-PLAN block from the report's 'How to answer' section."* If a step names a talent or spell SecondOpinion doesn't know, it says so and suggests the closest name.
+
+**Prefer a file?** Press **Save (reloads)** on the Ask page. The UI reloads and chat says "report saved". The report is then in:
 
 `World of Warcraft\_forever_\WTF\Account\(your account)\(a numbered folder)\(First-Last)\SavedVariables\SecondOpinion.lua`
 
-The game writes it when you press **Save the file**, /reload or log out. Can't find it? Search your World of Warcraft folder for `SecondOpinion.lua` and pick the one inside the folder named after your character (the other one only holds settings).
+Upload that file to a web chat, or give its path to an AI app that can read files on your computer. (Search for `SecondOpinion.lua` and pick the one inside the folder named after your character: the other one only holds settings.) An AI that can write files can also save the plan straight into the game; see the format section at the end.
 
-### 1. An AI app that can read files on your computer (easiest)
-
-For example the Claude desktop app, or any assistant with access to your files. Say:
-
-> *"Read (paste the file's path) and coach me. It's a SecondOpinion report for WoW Forever: follow the instructions in it."*
-
-### 2. A web or phone chat (ChatGPT, Claude, Gemini, Copilot...)
-
-Upload or attach the `SecondOpinion.lua` file and say *"This is my SecondOpinion report for WoW Forever. Follow the instructions in it and coach me."*
-
-### 3. Copy and paste
-
-In **Ask my AI**, press **Select all**, copy (Ctrl+C) and paste it into any AI chat.
-
-### Good questions to ask next
+### Good things to ask
 
 - *"What are the 3 things I should change first?"*
 - *"Is my talent build right for leveling? What should I take next?"*
@@ -52,18 +46,100 @@ In **Ask my AI**, press **Select all**, copy (Ctrl+C) and paste it into any AI c
 - *"Compare this week with last week. Did my changes help?"*
 - *"Which crafted gear from my own characters should I make first?"*
 
-The report tells the AI it's WoW Forever (not Classic or retail), and which numbers the game hides, so it doesn't guess.
+The report tells the AI that this is WoW Forever (not Classic or retail) and which numbers the game hides, so it doesn't guess.
 
-## Get a plan back into the game
+## Did it help? "I changed something"
 
-If your AI can write files, ask: *"Write me a SecondOpinion plan file."* The report explains the format to it. It makes a small folder `Interface\AddOns\SecondOpinionPlan` with your 3-7 steps. Restart the game the first time; later changes only need a /reload.
+Whenever you change something (a talent, a new macro, a different opener, new gear), press **I changed something** (`/so change`).
 
-The plan shows at the top of the window. It ticks itself off when you take a talent, put a spell on a bar, wear better gear or reach a level. A macro in the plan is made with one press. Steps the game can't see, you tick yourself.
+- SecondOpinion compares the **15 fights after** the press with the **20 before**, then tells you on the **Results** page and under **Your character, Experiments**: better, worse or no clear change.
+- Talent changes are noticed and compared by themselves, even without the press.
+- Pressed it by mistake? It turns into **Undo** for a minute.
+- The window's numbers start from your last change ("Since my change"), so you see what the change did. Pick **This session** or **Last 20 fights** at the top to see more.
 
-Ask for *"a plan with your read"* and your AI also writes its verdict, top 3 and what to try next. After your next /reload or login, SecondOpinion opens it on the **Results** page.
+## What's in the window
+
+- **Your plan**: the steps your AI wrote. These tick themselves off: taking a talent, putting a spell on a bar, wearing better gear in a slot, reaching a level, making a macro (one press makes it for you). Steps the game can't see, you tick yourself.
+- **Results**: your AI's read (how you're doing, what to change first, what changed since last time, what to try next) beside **SecondOpinion measured**: your plan's progress, the "did it help?" answers and two small charts of your last 30 days. It opens by itself after a reload or login when there's something new, and the button says **Results (new)**.
+- **Fix first, Worth doing, Going well**: SecondOpinion's own findings. Each says what was seen, with numbers, and what to do.
+- **Your fights**: a timeline of your casts (red means you could have pressed something but didn't), damage by spell, the last hits before a death, and your best fight against the same enemy.
+- **Your character**: talents against researched Forever builds, gear, action bars and macros, crafted upgrades your own characters can make, experiments, your last 7 and 30 days, and leveling pace (with SessionRecap).
+
+**How idle time is counted.** Idle is time in a fight when you could have pressed something but didn't. The global cooldown after each press doesn't count, and neither does waiting for your cooldowns when everything you use was cooling down. So a high idle number really means time you could win back.
+
+Also: when you target an enemy that killed you before, a line in chat says how and what to do (turn it off in Options). On the first login of a week, chat sums up last week.
+
+## Controller and handheld
+
+- The D-pad moves through the window and **A** presses.
+- **B goes back**: it closes the Ask, Paste or Options page first.
+- **Y** opens Ask my AI. On the Ask page, Y is Save (reloads); on the Paste page, Y is Use this plan.
+- Copying and pasting needs a keyboard (the on-screen one works). If that's awkward, use **Save (reloads)** and give your AI the file instead.
+- To open the window or Ask my AI from a controller button, assign one in Options, Key Bindings, AddOns.
+- Options, **Bigger window** makes everything easier to read on a small screen.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/so` | Open the window |
+| `/so ask` | Your report, to give your AI |
+| `/so paste` | Paste your AI's answer back |
+| `/so results` | Your AI's read and plan beside SecondOpinion's numbers |
+| `/so change` | Mark a change, to see if it helps (`/so checkin` works too) |
+| `/so button` | Show or hide the minimap button |
+| `/so clear` | Forget this character's fights |
+| `/so errors` | Errors SecondOpinion noted, for a bug report |
+| `/so help` | This list, in chat |
+
+## Works well with
+
+**[TalentMate](https://www.curseforge.com/wow/addons/talentmate)** (the talent builds it checks against), **[SessionRecap](https://www.curseforge.com/wow/addons/sessionrecap)** (leveling pace) and **[AltGlance](https://www.curseforge.com/wow/addons/altglance)** (your characters' professions, for crafted upgrades). All optional.
+
+## Troubleshooting
+
+- **"There's no SO-PLAN block in what you pasted"**: the AI's answer didn't end with the block. Ask it to add the SO-PLAN block from the report, then paste again.
+- **"This plan is for (another character)"**: the block's first line names a different character. Log in as that character, or ask your AI to write it for this one.
+- **"The block has no END line"**: part of the answer didn't get copied. Copy the whole answer again.
+- **"No talent called ..."**: the step won't tick itself until the name matches. If a name was only misspelled, SecondOpinion fixes it and says so.
+- **"The report file wasn't saved"**: quit the game and start it again once, then press Save again.
+- **My AI says it can't open files**: use Copy and paste instead.
+- **Some numbers are missing**: WoW Forever hides some combat data from addons (buffs and health during a fight, the damage meter until just after it). The report lists what it couldn't read instead of guessing.
+- **Found a bug?** Type `/so errors` and paste what it shows in a [GitHub issue](https://github.com/bizzal70/SecondOpinion/issues) or a CurseForge comment.
 
 <details>
-<summary>The plan file format (for AIs and tinkerers)</summary>
+<summary>The plan formats (for AIs and tinkerers)</summary>
+
+### The SO-PLAN block (pasted)
+
+The report ends with these instructions for the AI. The block goes at the end of its answer:
+
+```
+SO-PLAN 1 First-Last
+by: Claude
+written: 2026-12-07
+summary: Tighter rotation, fewer deaths
+verdict: Good start: talents are right, gear and idle time hold you back.
+top: Fill your shoulder slot | Empty at level 18
+top: Fight more, wait less | 12% of fight time idle
+since: You took Improved Judgement: damage up 6%.
+good: One death in 60 fights.
+next: Pull the next enemy while you finish this one.
+item: Take Benediction 5/5 | Cheaper spells | talent=Benediction; rank=5
+item: Put Consecration on a bar | For groups of enemies | spell=Consecration
+item: Make the Opener macro | One button to start | macro=Opener; body=/cast Judgement\n/startattack
+item: Wear shoulders of item level 15+ | Empty slot | slot=Shoulder; itemLevel=15
+item: Reach level 20 | Next talent tier | level=20
+item: Open with Judgement | Faster starts | experiment=Judgement opener
+item: Read the Deadmines guide | Your next dungeon
+END 16
+```
+
+One field per line. `top` is text and why; `item` is text, why and at most one check. `END` gives the number of lines in between (a wrong count is only a warning). The first line must name the character the plan is for.
+
+### The plan file (written by an AI that can write files)
+
+A small addon in `World of Warcraft\_forever_\Interface\AddOns\SecondOpinionPlan\`. Restart the game the first time; after that, a /reload picks up changes. Whichever arrived last, a pasted plan or the file, is the one shown.
 
 `SecondOpinionPlan.toc`:
 
@@ -82,68 +158,22 @@ SecondOpinionPlan["First-Last"] = {
     written = "2026-12-07", by = "Claude", summary = "Tighter rotation, fewer deaths",
     read = {
         verdict = "Good start: talents are right, gear and idle time hold you back.",
-        top = { { text = "Fill your head slot", why = "Empty at level 15" }, { text = "Fight more, wait less", why = "4% of your time was fighting" } },
+        top = { { text = "Fill your shoulder slot", why = "Empty at level 18" } },
         since = "You took Improved Judgement: damage up 6%.",
         good = "One death in 60 fights.",
         next = "Pull the next enemy while you finish this one.",
     },
     items = {
         { text = "Take Benediction 5/5", why = "Cheaper spells", talent = "Benediction", rank = 5 },
-        { text = "Put Consecration on a bar", why = "For groups of enemies", spell = "Consecration" },
         { text = "Make the Opener macro", why = "One button to start", macro = "Opener", body = "/cast Judgement\n/startattack" },
-        { text = "Wear a weapon of item level 20+", why = "Your sword is old", slot = "Main hand", itemLevel = 20 },
-        { text = "Reach level 30", why = "Dual spec later", level = 30 },
-        { text = "Open with Judgement", why = "Faster starts", experiment = "Judgement opener" },
         { text = "Read the Deadmines guide", why = "Your next dungeon" },
     },
 }
 ```
 
-The auto-ticks are: `talent` with `rank`, `spell` (on a bar or in a macro on a bar), `macro` with `body` (name up to 16 letters, body up to 255), `slot` with `itemLevel`, `level`, and `experiment` (compares the 15 fights after it with the 20 before). Items with none of these are ticked by hand. `read` is optional: `verdict`, `top` (up to 3, each `text` and `why`, or plain words), `since`, `good` and `next`, all shown on the Results page.
+The checks: `talent` with `rank`, `spell` (on a bar or in a macro on a bar), `macro` with `body` (name up to 16 letters, body up to 255), `slot` with `itemLevel`, `level`, and `experiment` (compares the 15 fights after it with the 20 before). Items with none of these are ticked by hand. `read` is optional. If the file has a mistake, the Results page says so and names the line.
 
 </details>
-
-## Get better over time: the routine
-
-1. **Play** a session.
-2. **Ask my AI** and pick one or two things to change.
-3. Change them, then press **Check in now**. Pressed by mistake? Press it again within a minute to undo.
-4. Play at least 15 fights. SecondOpinion compares them with the 20 before and tells you if it helped (**Your character, Experiments**). Talent changes are compared by themselves too.
-5. Repeat. Your AI sees the last 30 days, so it can tell you what's working.
-
-Extra help along the way: when you target an enemy that killed you before, a line in chat says how and what to do (turn it off in Options). On the first login of a week, chat sums up last week.
-
-## Controller and handheld
-
-- The D-pad moves through the window and A presses.
-- **B goes back**: it closes Ask my AI or Options first.
-- **Y** is Ask my AI. On the Ask page, Y is Save the file.
-- To open the window or Ask my AI from a controller button, assign one in Options, Key Bindings, AddOns.
-- Options, **Bigger window** makes everything easier to read on a small screen.
-
-## Commands
-
-| Command | What it does |
-|---|---|
-| `/so` | Open the window |
-| `/so ask` | Ask my AI |
-| `/so checkin` | Start a new check-in |
-| `/so results` | Your AI's read and your progress |
-| `/so button` | Show or hide the minimap button |
-| `/so clear` | Forget this character's fights |
-| `/so errors` | Errors SecondOpinion noted, for a bug report |
-| `/so logtest` | Check whether the game lets addons write to its own log files |
-
-## Works well with
-
-**[TalentMate](https://www.curseforge.com/wow/addons/talentmate)** (the talent builds it checks against), **[SessionRecap](https://www.curseforge.com/wow/addons/sessionrecap)** (leveling pace) and **[AltGlance](https://www.curseforge.com/wow/addons/altglance)** (your characters' professions, for crafted upgrades). All optional.
-
-## Troubleshooting
-
-- **"The report file wasn't saved"**: quit the game and start it again once, then press Save the file again.
-- **My AI says it can't open files**: upload the file instead, or copy and paste from the window.
-- **Some numbers are missing**: WoW Forever hides some combat data from addons (buffs and health during a fight, the damage meter until just after it). The report lists what it couldn't read instead of guessing.
-- **Found a bug?** Type `/so errors` and paste what it shows in a [GitHub issue](https://github.com/bizzal70/SecondOpinion/issues) or a CurseForge comment.
 
 ## More from this author
 
