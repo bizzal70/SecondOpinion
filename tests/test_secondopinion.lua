@@ -689,7 +689,7 @@ do
     check(ns.PlanState().done == 3, "and then it ticks itself")
     SlashCmdList.SECONDOPINION("")
     SlashCmdList.SECONDOPINION("")
-    check(AllTexts():find("Your plan (3 of 5 done)", 1, true), "the window shows the plan at the top")
+    check(AllTexts():find("Your plan (3 of 5 done, from the plan file)", 1, true), "the window shows the plan at the top, and where it came from")
     local report = ns.BuildReport(char.fights)
     check(report:find("## The plan they're following (3 of 5 done)", 1, true) and report:find("- [ ] Reach level 30", 1, true), "the report shows the plan's progress")
     check(report:find("SecondOpinionPlan[\"" .. ns.FolderName() .. "\"]", 1, true), "the report tells a file-writing AI how to write a plan")
@@ -1019,6 +1019,9 @@ end
 do
     local plan = ns.UsePastedAnswer("SO-PLAN 1 " .. ns.FolderName() .. "\nby: Tester\nverdict: ok\nitem: A step | why\nEND 3")
     check(plan ~= nil, "a small plan pastes")
+    SlashCmdList.SECONDOPINION("")
+    if not AllTexts():find("Your plan (", 1, true) then SlashCmdList.SECONDOPINION("") end
+    check(AllTexts():find("done, pasted " .. date("%H:%M"), 1, true), "the plan heading says it's the pasted one, and when")
     Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 3)
     IN_COMBAT = true; Fire("PLAYER_REGEN_DISABLED")
     Wait(0.5); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 1)

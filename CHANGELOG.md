@@ -1,5 +1,10 @@
 # SecondOpinion
 
+## 0.10.1
+
+- **You can see which plan is in use.** The plan heading now says where it came from: "Your plan (1 of 7 done, pasted 22:31)" or "from the plan file". A new paste is easy to spot even when the AI's plan is almost the same as the last one.
+- **"Results (new)" clears once you've seen them.** After a paste the button kept saying "(new)" until the next refresh.
+
 ## 0.10.0
 
 - **Gear that meets your plan is pointed out wherever you meet it.** Any item tooltip (bags, loot, quest rewards, vendors, links in chat) gets blue lines when the item meets one of your plan's gear goals: which goal, what you wear now, what it adds for your talent path, and from which level you can wear it.

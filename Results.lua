@@ -360,6 +360,8 @@ function ns.OpenResults(window)
     Pages()
     if C_Timer then C_Timer.After(0, function() if cover:IsShown() then pcall(Pages) end end) end
     ns.Char().resultsSeen = ns.ResultsKey()
+    -- Seen now: the main window's button drops its "(new)".
+    if window.resultsButton then window.resultsButton:SetLabel("Results") end
 end
 
 function ns.ResultsCover() return cover end

@@ -630,7 +630,16 @@ function Refresh(noSnap)
     if okPlan and plan and #plan.items > 0 then
         local items = {}
         for _, entry in ipairs(plan.items) do items[#items + 1] = { kind = "plan", entry = entry, plan = plan.plan, key = "plan:" .. entry.item.text } end
-        Section(("Your plan (%d of %d done)"):format(plan.done, #plan.items), items)
+        -- Where the plan in use came from, so a new paste is plain to see.
+        local from = ""
+        local pasted = type(plan.plan) == "table" and type(plan.plan.pasted) == "string" and plan.plan.pasted
+        if pasted and ns.Char().planFrom ~= "file" then
+            local day, time = pasted:match("^(%d+%-%d+%-%d+) (%d+:%d+)")
+            from = ", pasted " .. (day == date("%Y-%m-%d") and time or pasted)
+        elseif type(plan.plan) == "table" and plan.plan ~= ns.Char().pastedPlan then
+            from = ", from the plan file"
+        end
+        Section(("Your plan (%d of %d done%s)"):format(plan.done, #plan.items, from), items)
     end
     -- New here (fewer than 3 fights ever): how it works comes first.
     if #(ns.Char().fights or {}) < 3 then Section("Getting started", { { kind = "start", key = "start" } }) end
