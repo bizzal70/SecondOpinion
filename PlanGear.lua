@@ -67,8 +67,14 @@ function ns.PlanGoals()
             local link = WornLink(slot)
             local worn = link and ItemLevelOf(link) or nil
             local met = worn ~= nil and worn >= level
+            -- Your AI's picks for this goal (item numbers, best first).
+            local picks, rank = {}, {}
+            for _, id in ipairs(type(item.picks) == "table" and item.picks or {}) do
+                id = tonumber(id)
+                if id and not rank[id] then picks[#picks + 1] = id; rank[id] = #picks end
+            end
             out.goals[#out.goals + 1] = { slot = slot, word = WORDS[slot], itemLevel = level, why = item.why,
-                text = item.text, worn = worn, met = met }
+                text = item.text, worn = worn, met = met, picks = picks, pickRank = rank }
             if not met then open = open + 1 end
         end
     end
@@ -161,7 +167,9 @@ ns.PlanGearFits = Fits
 local matchCache, matchStamp = {}, nil
 local function Stamp(goals)
     local parts = { tostring(UnitLevel and UnitLevel("player")) }
-    for _, goal in ipairs(goals.goals) do parts[#parts + 1] = goal.slot .. ":" .. goal.itemLevel .. ":" .. tostring(goal.worn) end
+    for _, goal in ipairs(goals.goals) do
+        parts[#parts + 1] = goal.slot .. ":" .. goal.itemLevel .. ":" .. tostring(goal.worn) .. ":" .. table.concat(goal.picks or {}, ",")
+    end
     return table.concat(parts, "|")
 end
 function ns.ForgetPlanMatches() matchCache, matchStamp, goalsCache = {}, nil, nil end
@@ -178,25 +186,29 @@ function ns.PlanMatch(link)
     if not info then return nil end   -- not loaded yet: ask again later
     local result = false
     local goal = (info.classID == 2 or info.classID == 4) and OpenGoal(goals, info.equipLoc)
-    if goal and info.itemLevel >= goal.itemLevel then
+    -- Your AI picked it for this goal: it counts, whatever the score says.
+    local pick = goal and goal.pickRank and goal.pickRank[tonumber(link:match("item:(%d+)"))]
+    if goal and (pick or info.itemLevel >= goal.itemLevel) then
         local _, class = UnitClass("player")
         local from = ns.CanWearFrom(info.classID, info.subclassID, info.equipLoc, info.minLevel, class)
         local level = tonumber(UnitLevel("player")) or 1
         local stats = ns.ItemStatsOf(link)
         local key, weights = Weights()
-        if from and from <= level and stats and next(stats) and weights then
+        if from and from <= level and stats and (pick or next(stats)) and weights then
             local worn = WornStats(info.equipLoc, weights)
             local gain = ns.GearScore(stats, weights) - ns.GearScore(worn, weights)
             local places = ns.WORN_SLOTS[info.equipLoc]
-            if gain > 0 and Fits(stats, worn, weights, info, places and WornLink(places[1])) then
+            if pick or (gain > 0 and Fits(stats, worn, weights, info, places and WornLink(places[1]))) then
                 local spec = key:match("/(.+)$"):gsub("%-", " "):gsub("(%a)([%w]*)", function(a, b) return a:upper() .. b end)
-                local lines = { ("Meets your SecondOpinion plan: %s item level %d+ (you wear %s); this is %d."):format(
+                local lines = { pick and ("Your AI's pick %s for your plan's %s goal (item level %d+, you wear %s); this is %d."):format(
+                    pick == 1 and "first" or ("#" .. pick), goal.word, goal.itemLevel, goal.worn and tostring(goal.worn) or "nothing", info.itemLevel)
+                    or ("Meets your SecondOpinion plan: %s item level %d+ (you wear %s); this is %d."):format(
                     goal.word, goal.itemLevel, goal.worn and tostring(goal.worn) or "nothing", info.itemLevel) }
                 local change = ns.ChangeText(stats, worn, weights, 3)
                 if change ~= "" then lines[#lines + 1] = ("For %s: %s."):format(spec, change) end
                 if from > level then lines[#lines + 1] = ("Wear it at level %d."):format(from) end
                 if type(goal.why) == "string" and goal.why ~= "" then lines[#lines + 1] = "Plan: " .. goal.why end
-                result = { goal = goal, itemLevel = info.itemLevel, from = from, soon = from > level or nil,
+                result = { goal = goal, itemLevel = info.itemLevel, from = from, soon = from > level or nil, pick = pick,
                     gain = gain, lines = lines, name = info.name }
             end
         end
@@ -303,3 +315,67 @@ events:SetScript("OnEvent", function(_, event)
         if C_Timer and C_Timer.After then C_Timer.After(1, Run) else Run() end
     end
 end)
+
+-- For the report: gear for sale (from AuctionMate) that meets each open
+-- gear goal, so the AI can choose and answer with pick= (its picks are
+-- then marked first in the game). Nil without open gear goals.
+local function Money(copper)
+    copper = math.floor(tonumber(copper) or 0)
+    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+    local parts = {}
+    if g > 0 then parts[#parts + 1] = g .. "g" end
+    if s > 0 then parts[#parts + 1] = s .. "s" end
+    if c > 0 or #parts == 0 then parts[#parts + 1] = c .. "c" end
+    return table.concat(parts, " ")
+end
+
+function ns.ShopPart()
+    local goals = ns.PlanGoals()
+    if not goals or (goals.open or 0) == 0 then return nil end
+    local lines = { "## Gear for sale that meets their plan (from the AuctionMate addon)" }
+    local function Add(text) lines[#lines + 1] = text end
+    if type(AuctionMate_GearChoices) ~= "function" then
+        Add("- Not available: AuctionMate isn't on. Suggest gear by name, and leave pick= out.")
+        Add("")
+        return lines
+    end
+    local ok, choices = pcall(AuctionMate_GearChoices)
+    if not (ok and type(choices) == "table") then
+        Add("- AuctionMate was still looking through its prices when this report was made: make the report again in a few seconds for the list. Until then, suggest gear by name and leave pick= out.")
+        Add("")
+        return lines
+    end
+    if GetMoney then Add("- They have " .. Money(GetMoney()) .. " to spend.") end
+    Add("- Only items they can wear now, that reach the goal's item level, score better for their talent path than what they wear, and don't lower their main stat or armour type. Prices are what each usually sells for on their realm" ..
+        (choices.when and (" (AuctionMate's look at " .. choices.when .. ")") or "") .. ".")
+    Add("- Choose the best 1-3 per goal for their path and money (look items up on Wowhead's WoW Forever pages if unsure), and put their item numbers on that gear step: `pick=12345, 67890`. The game shows your picks first.")
+    for _, goal in ipairs(choices.goals or {}) do
+        local last = type(goal.picks) == "table" and #goal.picks > 0 and ("; last picks: " .. table.concat(goal.picks, ", ")) or ""
+        Add(("### %s: item level %d+ (they wear %s%s)"):format(tostring(goal.word), tonumber(goal.itemLevel) or 0,
+            goal.worn and ("item level " .. goal.worn) or "nothing", last))
+        if #(goal.items or {}) == 0 then
+            Add("- Nothing for sale that meets it now.")
+        else
+            for _, item in ipairs(goal.items) do
+                Add(("- %s (item %d), item level %d: %s; about %s%s"):format(tostring(item.name), tonumber(item.id) or 0,
+                    tonumber(item.itemLevel) or 0, item.change ~= "" and item.change or "fills an empty slot",
+                    Money(item.price), item.pick and " (picked last time)" or ""))
+            end
+        end
+    end
+    Add("")
+    return lines
+end
+
+-- AuctionMate looks through its prices in the background: start it soon
+-- after login, so the list is ready when you ask your AI.
+if CreateFrame and C_Timer then
+    local warm = CreateFrame("Frame")
+    warm:RegisterEvent("PLAYER_ENTERING_WORLD")
+    warm:SetScript("OnEvent", function(self)
+        self:UnregisterAllEvents()
+        C_Timer.After(20, function()
+            if type(AuctionMate_GearChoices) == "function" and ns.PlanGoals() then pcall(AuctionMate_GearChoices) end
+        end)
+    end)
+end

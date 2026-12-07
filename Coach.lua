@@ -673,6 +673,7 @@ Checks the game can tick by itself (use the exact names in this report):
 - `spell=Holy Strike` (on a bar, or in a macro on a bar)
 - `macro=Name; body=/cast A\n/cast B` (made with one press; name up to 16 letters, body up to 255; \n for a new line)
 - `slot=Shoulder; itemLevel=15` (slots: Head, Neck, Shoulder, Back, Chest, Wrist, Hands, Waist, Legs, Feet, Ring 1, Ring 2, Trinket 1, Trinket 2, Main hand, Off hand, Ranged)
+- `slot=Main hand; itemLevel=22; pick=12345, 67890` (a gear step with your picks: the item numbers from "Gear for sale that meets their plan", best first, up to 5. Choose for their path, their main stat and armour type, and their money. The game marks your picks first at the auction house and on item tooltips)
 - `experiment=short label` (compares the 15 fights after it with the 20 before)
 Leave the check out for a step the player ticks by hand.
 
@@ -753,14 +754,20 @@ end
 -- For AuctionMate (1.6.2+): the gear goals of the plan this character
 -- follows now (the plan file, or a pasted plan if that came later), the
 -- same plan SecondOpinion shows. Nil without a plan.
---   { by, written, summary, pasted, goals = { { slot = "Main hand", itemLevel = 22, text, why } } }
+--   { by, written, summary, pasted, goals = { { slot = "Main hand", itemLevel = 22, text, why,
+--     picks = { item numbers your AI chose, best first } or nil } } }
 function SecondOpinion_ActivePlan()
     local ok, plan = pcall(ns.Plan)
     if not (ok and type(plan) == "table") then return nil end
     local out = { by = plan.by, written = plan.written, summary = plan.summary, pasted = plan.pasted and true or nil, goals = {} }
     for _, item in ipairs(type(plan.items) == "table" and plan.items or {}) do
         if type(item) == "table" and type(item.slot) == "string" and tonumber(item.itemLevel) then
-            out.goals[#out.goals + 1] = { slot = item.slot, itemLevel = tonumber(item.itemLevel), text = item.text, why = item.why }
+            local picks = {}
+            for _, id in ipairs(type(item.picks) == "table" and item.picks or {}) do
+                if tonumber(id) then picks[#picks + 1] = tonumber(id) end
+            end
+            out.goals[#out.goals + 1] = { slot = item.slot, itemLevel = tonumber(item.itemLevel), text = item.text, why = item.why,
+                picks = #picks > 0 and picks or nil }
         end
     end
     return out

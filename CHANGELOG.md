@@ -1,5 +1,11 @@
 # SecondOpinion
 
+## 0.11.0
+
+- **Your AI picks your gear.** With AuctionMate 1.7.0, the report you give your AI (Ask my AI) has a new part, "Gear for sale that meets their plan": for each open gear goal, the items for sale that fit (wearable now, right item level, better for your talent path, no step back in main stat or armour), with what each changes, its usual price, and your money. Your AI chooses the best for you and writes its picks on the gear step (`pick=12345, 67890`).
+- **Paste the answer back and the picks lead.** Item tooltips say "Your AI's pick first for your plan's Main hand goal", and AuctionMate shows the picks first on its Upgrades tab, marked "AI pick".
+- AuctionMate starts looking through its prices soon after login, so the list is ready when you ask. If it isn't yet, the report says so: make it again a few seconds later.
+
 ## 0.10.2
 
 - **Only gear you can wear now.** Items for a few levels ahead are no longer pointed out.

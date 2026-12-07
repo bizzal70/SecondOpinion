@@ -49,8 +49,8 @@ end
 
 -- The check of an item: "talent=Improved Judgement; rank=2".
 local CHECKS = { level = "number", talent = "string", rank = "number", spell = "string", macro = "string",
-    body = "string", slot = "string", itemlevel = "number", experiment = "string" }
-local CHECK_KEYS = { itemlevel = "itemLevel" }
+    body = "string", slot = "string", itemlevel = "number", experiment = "string", pick = "list" }
+local CHECK_KEYS = { itemlevel = "itemLevel", pick = "picks" }
 local function ReadCheck(item, text, problems)
     for pair in (text .. ";"):gmatch("(.-);") do
         pair = Trim(pair)
@@ -63,6 +63,12 @@ local function ReadCheck(item, text, problems)
                 local field = CHECK_KEYS[key:lower()] or key:lower()
                 if kind == "number" then
                     item[field] = tonumber((value:match("%d+")))
+                elseif kind == "list" then
+                    -- "pick=12345, 67890": the AI's chosen items, best first.
+                    item[field] = {}
+                    for id in value:gmatch("%d+") do
+                        if #item[field] < 5 then item[field][#item[field] + 1] = tonumber(id) end
+                    end
                 else
                     value = Trim(value):gsub('^"(.*)"$', "%1")
                     -- A macro body's line breaks are written \n.

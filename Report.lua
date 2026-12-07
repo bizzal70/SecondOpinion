@@ -19,7 +19,7 @@ Please write your assessment in plain words for a player who may be new:
 1. **Top 3 things to change first**, each with why and how.
 2. **Rotation:** the order and timing of their casts, idle time, and failed casts.
 3. **Talents:** the build for their class, level and play style. The "Talent build check" compares them with researched Forever leveling builds (from the TalentMate addon's sources); start from it, and say so if you'd change it.
-4. **Gear:** item levels, stats that suit (or don't suit) them, and empty slots. Only bring up enchants from level 40 or so: before that, gear is replaced too fast for them to pay off. Say which of the "Crafted upgrades" their own characters can make are worth asking for first.
+4. **Gear:** item levels, stats that suit (or don't suit) them, and empty slots. Only bring up enchants from level 40 or so: before that, gear is replaced too fast for them to pay off. Say which of the "Crafted upgrades" their own characters can make are worth asking for first. If there's a "Gear for sale that meets their plan" list, choose from it and put your picks on the gear steps with `pick=`.
 5. **Survival:** their deaths and low-health moments.
 6. **Action bars and macros:** spells they know but don't have on a bar, and macros that would help.
 7. **DPS:** where their damage comes from and what would raise it.
@@ -351,6 +351,10 @@ function ns.BuildReport(fights, top)
             lines[#lines + 1] = ""
         end
     end
+    if ns.ShopPart then
+        local okShop, shop = pcall(ns.ShopPart)
+        for _, line in ipairs(okShop and type(shop) == "table" and shop or {}) do lines[#lines + 1] = line end
+    end
     local okPace, pace, state = pcall(ns.Pace)
     lines[#lines + 1] = "## Leveling pace (from the SessionRecap addon)"
     if okPace and pace then
@@ -376,7 +380,7 @@ local SHORT_PROMPT = [[
 
 **To the AI reading this:** coach a player of **World of Warcraft: Forever**, a 2026 version of WoW with its own classes, spells and talents (NOT Classic, NOT retail). Use the data below and Forever sources; say when you fall back on general WoW knowledge. They may play with a controller on a handheld, so keep it to few buttons and suggest macros. This is the short version: ask for the full report if you need per-fight detail.
 
-In plain words for a player who may be new: the **top 3 things to change first** (why and how), then rotation, talents, gear, survival and bars only where there's something to say, then a plan of 3-7 steps, and END your answer with the SO-PLAN block ("How to answer" at the end).
+In plain words for a player who may be new: the **top 3 things to change first** (why and how), then rotation, talents, gear, survival and bars only where there's something to say, then a plan of 3-7 steps (pick gear from "Gear for sale that meets their plan" with `pick=` when it's there), and END your answer with the SO-PLAN block ("How to answer" at the end).
 ]]
 
 -- One part of the coaching lines (from CoachPart), by its heading.
@@ -457,6 +461,10 @@ function ns.BuildShortReport(fights, top)
         if #list == 0 then lines[#lines + 1] = "- No fights recorded yet."; lines[#lines + 1] = ""; return end
         FightTotals(lines, NewestFights(list))
     end)
+    if ns.ShopPart then
+        local okShop, shop = pcall(ns.ShopPart)
+        for _, line in ipairs(okShop and type(shop) == "table" and shop or {}) do lines[#lines + 1] = line end
+    end
     if ns.AnswerFormat then lines[#lines + 1] = ns.AnswerFormat(true) end
     return table.concat(lines, "\n")
 end

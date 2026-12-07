@@ -1205,6 +1205,27 @@ do
     Fire("BAG_UPDATE_DELAYED")
     RunAfters()
     check(#PRINTED == printed, "once")
+    -- Your AI's picks (0.11.0): pasted with pick=, marked first, whatever the score says.
+    local parsed = ns.ParsePlanText("SO-PLAN 1 " .. ns.FolderName() .. "\nby: T\nverdict: ok\nitem: Better weapon | why | slot=Main hand; itemLevel=22; pick=3002, 3001\nEND 3")
+    check(parsed and parsed.items[1].picks and parsed.items[1].picks[1] == 3002 and parsed.items[1].picks[2] == 3001, "pick= is read: the AI's items, best first")
+    SecondOpinionPlan[ns.FolderName()].items[1].picks = { 3002 }
+    ns.ForgetPlanMatches()
+    local picked = ns.PlanMatch("item:3002")
+    check(picked and picked.pick == 1 and picked.lines[1]:find("Your AI's pick first for your plan's Main hand goal", 1, true),
+        "the AI's pick counts even under the item level, and says so: " .. tostring(picked and picked.lines[1]))
+    check(SecondOpinion_ActivePlan().goals[1].picks[1] == 3002, "AuctionMate gets the picks")
+    AuctionMate_GearChoices = function() return { when = "2026-12-06 23:00", goals = { { word = "Main hand", itemLevel = 22, worn = 19, picks = { 3002 },
+        items = { { id = 3001, name = "Great Maul", itemLevel = 25, price = 12345, change = "+5.0 damage per second" } } } } } end
+    local shop = table.concat(ns.ShopPart() or {}, "\n")
+    check(shop:find("Great Maul (item 3001), item level 25: +5.0 damage per second; about 1g 23s 45c", 1, true) and shop:find("pick=", 1, true)
+        and shop:find("last picks: 3002", 1, true), "the report lists the gear for sale, for the AI to pick from")
+    check(ns.BuildReport():find("## Gear for sale that meets their plan", 1, true), "it's in the report")
+    AuctionMate_GearChoices = function() return nil end
+    check(table.concat(ns.ShopPart() or {}, "\n"):find("still looking", 1, true), "AuctionMate still looking: says so")
+    AuctionMate_GearChoices = nil
+    check(table.concat(ns.ShopPart() or {}, "\n"):find("AuctionMate isn't on", 1, true), "no AuctionMate: says so")
+    SecondOpinionPlan[ns.FolderName()].items[1].picks = nil
+    ns.ForgetPlanMatches()
     -- Wearing it meets the goal: nothing else is wanted for that slot.
     worn16 = "item:3001"
     Fire("PLAYER_EQUIPMENT_CHANGED")
