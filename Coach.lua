@@ -679,9 +679,15 @@ If you can write files on this computer, you may also write the plan as a small 
 ]]
 
 -- The answer format for this character and this game version.
-function ns.AnswerFormat()
+-- short: without the plan-file paragraph (a chat AI can't write files).
+function ns.AnswerFormat(short)
     local interface = select(4, GetBuildInfo and GetBuildInfo() or nil)
-    local text = ns.ANSWER_FORMAT:gsub("{CHAR}", ns.FolderName())
+    local format = ns.ANSWER_FORMAT
+    if short then
+        local cut = format:find("\nIf you can write files", 1, true)
+        if cut then format = format:sub(1, cut) end
+    end
+    local text = format:gsub("{CHAR}", ns.FolderName())
     text = text:gsub("{INTERFACE}", tostring(tonumber(interface) or 16001))
     return text
 end

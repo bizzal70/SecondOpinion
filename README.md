@@ -22,7 +22,7 @@ Then repeat. Your AI sees your last 30 days each time, so it can tell you what's
 ## Talk to your AI (any AI chat works)
 
 1. Press **Ask my AI** at the bottom of the window (`/so ask`; **Y** on a controller).
-2. Press **Copy**, then **Ctrl+C**.
+2. Press **Copy**, then **Ctrl+C**. On a phone or a free chat that cuts long messages, press **Short version** first: about 5 KB with the same facts in summary.
 3. Open your AI's chat in a browser or app, paste (**Ctrl+V**) and send. The report already tells the AI what to do. A good thing to say with it: *"Coach me from my SecondOpinion report, and end with the SO-PLAN block."*
 4. When the AI answers, copy **its whole answer**.
 5. Back in the game, press **Paste my AI's answer** (on the Ask page or Results page, or `/so paste`). Click in the box, press **Ctrl+V** and press **Use this plan**.
@@ -61,11 +61,13 @@ Whenever you change something (a talent, a new macro, a different opener, new ge
 
 - **Your plan**: the steps your AI wrote. These tick themselves off: taking a talent, putting a spell on a bar, wearing better gear in a slot, reaching a level, making a macro (one press makes it for you). Steps the game can't see, you tick yourself.
 - **Results**: your AI's read (how you're doing, what to change first, what changed since last time, what to try next) beside **SecondOpinion measured**: your plan's progress, the "did it help?" answers and two small charts of your last 30 days. It opens by itself after a reload or login when there's something new, and the button says **Results (new)**.
-- **Fix first, Worth doing, Going well**: SecondOpinion's own findings. Each says what was seen, with numbers, and what to do.
+- **Fix first, Worth doing, Going well**: SecondOpinion's own findings. Under each one is its evidence in a few words; choose it to see what was seen, with numbers, and what to do.
 - **Your fights**: a timeline of your casts (red means you could have pressed something but didn't), damage by spell, the last hits before a death, and your best fight against the same enemy.
 - **Your character**: talents against researched Forever builds, gear, action bars and macros, crafted upgrades your own characters can make, experiments, your last 7 and 30 days, and leveling pace (with SessionRecap).
 
 **How idle time is counted.** Idle is time in a fight when you could have pressed something but didn't. The global cooldown after each press doesn't count, and neither does waiting for your cooldowns when everything you use was cooling down. So a high idle number really means time you could win back.
+
+Lost? **Help** at the top of the window explains all this in the game, with the controller buttons.
 
 Also: when you target an enemy that killed you before, a line in chat says how and what to do (turn it off in Options). On the first login of a week, chat sums up last week.
 
@@ -90,7 +92,7 @@ Also: when you target an enemy that killed you before, a line in chat says how a
 | `/so button` | Show or hide the minimap button |
 | `/so clear` | Forget this character's fights |
 | `/so errors` | Errors SecondOpinion noted, for a bug report |
-| `/so help` | This list, in chat |
+| `/so help` | The Help page, and this list in chat |
 
 ## Works well with
 

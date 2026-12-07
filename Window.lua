@@ -30,7 +30,7 @@ local PLAN_TODO = "Interface\\RaidFrame\\ReadyCheck-Waiting"
 local FIGHT_ICON = "Interface\\Icons\\INV_Sword_04"
 local DEATH_ICON = "Interface\\Icons\\Ability_Rogue_FeignDeath"
 
-local window, list, details, askCover, options, ticks, askBox, pasteCover, pasteBox
+local window, list, details, askCover, options, ticks, askBox, pasteCover, pasteBox, help
 local periodButtons, checkButton, askButton = {}, nil, nil
 local analysis, chosen, hovered
 local shown = {}
@@ -517,6 +517,17 @@ local function InfoFor(item)
     return item.info
 end
 
+-- A finding's second line: its evidence in a few words (the first
+-- sentence of what was seen), not just its area (the icon shows that).
+function ns.FindingKeyLine(f)
+    local saw = type(f.saw) == "string" and f.saw:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") or ""
+    local first = saw:match("^(.-[%.!?])%s") or saw:match("^(.-[%.!?])$") or saw
+    first = first:gsub("[%.]$", "")
+    if first == "" then return tostring(f.area or "") end
+    if #first > 58 then first = first:sub(1, 55):gsub("[%s,;:]+[^%s]*$", "") .. "..." end
+    return first
+end
+
 local function Fill(row, item)
     row.add:Hide()
     row.tag:SetText("")
@@ -535,7 +546,7 @@ local function Fill(row, item)
         row.name:SetText(f.title)
         local colour = LEVEL_COLOUR[f.level]
         row.name:SetTextColor(colour[1], colour[2], colour[3])
-        row.desc:SetText(f.area)
+        row.desc:SetText(ns.FindingKeyLine(f))
         row.status:SetText("")
     elseif item.kind == "fight" then
         local f = item.fight
@@ -637,7 +648,16 @@ function Refresh(noSnap)
                 title = info.title, desc = "at a glance", status = a.now.dps and (ns.Fmt(a.now.dps) .. "/s") or "", info = info })
         end
     end
-    Section("Your fights (" .. (#fights > 1 and #fights - 1 or #fights) .. ")", fights)
+    if #fights == 0 then
+        -- Say why the list is empty instead of leaving the section out.
+        local since = Period() == "checkin" and ns.Char().lastAskTime
+        local why = since and ("No fights since your change at " .. since .. ". Fight a few enemies, or pick This session or Last 20 fights at the top.")
+            or "No fights in this period yet. Fight a few enemies: each one shows here with its timeline."
+        fights[1] = { kind = "char", key = "fights:none", icon = "Interface\\Icons\\INV_Misc_Spyglass_03", title = "No fights yet",
+            desc = since and "since your change" or "in this period", status = "",
+            info = { title = "No fights yet", saw = why, todo = "SecondOpinion records each fight by itself: you don't press anything." } }
+    end
+    Section("Your fights (" .. (#fights > 1 and #fights - 1 or (fights[1].kind == "fight" and 1 or 0)) .. ")", fights)
     local chars = CharacterRows(a)
     for _, row in ipairs(chars) do row.key = "char:" .. row.title:match("^[^:]+") end
     Section("Your character", chars)
@@ -743,6 +763,14 @@ local function BuildAsk()
     if ns.DPad then ns.DPad.Go(save, 0) end
     local paste = L.Button(askCover, "Paste my AI's answer", function() ns.OpenPaste() end, nil, 170, 30)
     paste:SetPoint("LEFT", save, "RIGHT", 10, 0)
+    -- Short or full: phones and free chat tiers can cut a long paste. The
+    -- saved file is always the full report (an AI app reads it whole).
+    local size = L.Button(askCover, "Short version", function()
+        SecondOpinionDB.shortReport = not SecondOpinionDB.shortReport
+        ns.OpenAsk(true)
+    end, nil, 130, 30)
+    size:SetPoint("RIGHT", askCover.done, "LEFT", -10, 0)
+    askCover.size = size
 end
 
 ---------------------------------------------------------------------------
@@ -752,6 +780,7 @@ end
 local function HidePages()
     if askCover then askCover:Hide() end
     if pasteCover then pasteCover:Hide() end
+    if help then help:Hide() end
     if options then options:Hide() end
     local results = ns.ResultsCover and ns.ResultsCover()
     if results then results:Hide() end
@@ -819,17 +848,28 @@ function ns.OpenPaste()
     if not (ns.DPad and ns.DPad.PadUI and ns.DPad.PadUI()) then pasteBox:SetFocus() end
 end
 
-local function OpenAsk()
+local function OpenAsk(reuse)
     if not askCover then BuildAsk() end
     local a = analysis or ns.Analyze(Period())
     pcall(ns.NoteDay, ns.Char().snapshot, a)
-    local text = ns.BuildReport(a.fights, ns.FindingsText(a))
-    -- The saved file holds what was asked for.
+    -- Both versions are built when the page opens; switching between
+    -- them reuses what was built.
+    if not (reuse == true and askCover.full) then
+        local top = ns.FindingsText(a)
+        askCover.full = ns.BuildReport(a.fights, top)
+        askCover.short = ns.BuildShortReport(a.fights, top)
+    end
+    local short = SecondOpinionDB.shortReport and true or false
+    local text = short and askCover.short or askCover.full
+    -- The saved file holds what was asked for, always in full.
     SecondOpinionDB.reportPeriod = Period()
-    ns.SaveReportFile(text, #a.fights)
+    ns.SaveReportFile(askCover.full, #a.fights)
     askCover.text = text
     askBox:SetText(text)
-    local detail = #a.fights > 15 and (", the newest 15 in detail") or ""
+    askCover.size:SetLabel(short and "Full version" or "Short version")
+    local kb = math.max(1, math.floor(#text / 1024 + 0.5))
+    local detail = short and (", short: about " .. kb .. " KB, for phones and free chats") or
+        ((#a.fights > 15 and ", the newest 15 in detail" or "") .. ", about " .. kb .. " KB")
     askCover.intro:SetText(("Your report is ready: %s (%d fight%s%s), your last 30 days, talents, gear, bars and macros.\n|cffffd1001.|r Give it to your AI: press |cffffd100Copy|r and paste it into a chat (ChatGPT, Claude, Gemini...). Or press |cffffd100Save (reloads)|r and tell an AI app that reads files: |cffffffff\"Read %s\"|r\n|cffffd1002.|r Ask: |cffffffff\"%s\"|r\n|cffffd1003.|r Copy its whole answer and press |cffffd100Paste my AI's answer|r. Your plan and its read show under Results."):format(
         (a.label or ""):lower(), #a.fights, #a.fights == 1 and "" or "s", detail, ns.ReportFilePath(), ns.ASK_PROMPT))
     HidePages()
@@ -841,6 +881,61 @@ local function OpenAsk()
     end
 end
 ns.OpenAsk = OpenAsk
+
+---------------------------------------------------------------------------
+-- Help: how SecondOpinion and your AI work together
+---------------------------------------------------------------------------
+
+local Y = "|cffffd100"
+ns.HELP_TEXT = table.concat({
+    Y .. "How SecondOpinion and your AI work together|r",
+    "",
+    Y .. "1. Play.|r Every fight is recorded by itself: what you pressed and when, what failed, the damage meter and any death. Its own advice shows in the list (Fix first, Worth doing, Going well).",
+    "",
+    Y .. "2. Ask my AI.|r Press Copy, then Ctrl+C, and paste it into any AI chat (ChatGPT, Claude, Gemini...). Say: \"" .. tostring(ns.ASK_PROMPT) .. "\" On a phone or a free chat, press Short version first. An AI app that reads files on your computer? Press Save (reloads) and give it the file instead.",
+    "",
+    Y .. "3. Paste my AI's answer.|r Copy the AI's whole answer, press Paste my AI's answer, click in the box, Ctrl+V, then Use this plan. Its read shows under Results and its steps become your plan, which ticks itself off as you play. Only the block that starts SO-PLAN and ends END is read, as plain text: nothing in it can run as code.",
+    "",
+    Y .. "4. I changed something.|r Changed a talent, a macro, your opener or your gear? Press it. After 15 fights, Results says whether it helped. Pressed it by mistake? It's Undo for a minute.",
+    "",
+    "Then start again at 2: your AI sees your last 30 days each time, so it can tell what's working.",
+    "",
+    Y .. "On a controller|r",
+    "D-pad moves, A presses, B goes back. Y is Ask my AI; on the Ask page Y is Save, and on the Paste page Y is Use this plan. Copying and pasting needs a keyboard (the on-screen one works). If that's awkward, use Save and give an AI app the file.",
+    "",
+    Y .. "At the top|r",
+    "Since my change, This session and Last 20 fights pick which fights the numbers and advice use.",
+    "",
+    Y .. "Stuck?|r",
+    "/so help lists the commands. /so errors shows anything that went wrong, for a bug report. The full manual is on the addon's CurseForge page.",
+}, "\n")
+
+local function BuildHelp()
+    help = L.Cover(window, "Help")
+    local scroll = CreateFrame("ScrollFrame", nil, help, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 16, -46)
+    scroll:SetPoint("BOTTOMRIGHT", -36, 56)
+    local child = CreateFrame("Frame", nil, scroll)
+    child:SetSize(L.WIDTH - 90, 10)
+    scroll:SetScrollChild(child)
+    local text = L.Text(child, "GameFontHighlight", "LEFT", true)
+    text:SetPoint("TOPLEFT")
+    text:SetWidth(L.WIDTH - 90)
+    text:SetText(ns.HELP_TEXT)
+    help:SetScript("OnShow", function()
+        child:SetHeight((text:GetStringHeight() or 400) + 10)
+        scroll:SetVerticalScroll(0)
+    end)
+    local ask = L.Button(help, "Ask my AI", function() if ns.OpenAsk then ns.OpenAsk() end end, nil, 120, 30)
+    ask:SetPoint("BOTTOMLEFT", 16, 14)
+end
+
+function ns.OpenHelp()
+    if not (window and window:IsShown()) then ns.ToggleWindow(true) end
+    if not help then BuildHelp() end
+    HidePages()
+    help:Show()
+end
 
 local function BuildOptions()
     options = L.Cover(window, "Options")
@@ -891,6 +986,7 @@ local function Create()
     window.padBack = function()
         if pasteCover and pasteCover:IsShown() then pasteCover:Hide(); return true end
         if askCover and askCover:IsShown() then askCover:Hide(); return true end
+        if help and help:IsShown() then help:Hide(); return true end
         if options and options:IsShown() then options:Hide(); return true end
         local results = ns.ResultsCover and ns.ResultsCover()
         if results and results:IsShown() then results:Hide(); return true end
@@ -903,7 +999,13 @@ local function Create()
         if not open then options:Show() end
     end, nil, 84, 30)
     optionsButton:SetPoint("RIGHT", window.close, "LEFT", -8, 0)
-    local anchor = optionsButton
+    local helpButton = L.Button(window.head, "Help", function()
+        local open = help and help:IsShown()
+        HidePages()
+        if not open then ns.OpenHelp() end
+    end, nil, 60, 30)
+    helpButton:SetPoint("RIGHT", optionsButton, "LEFT", -4, 0)
+    local anchor = helpButton
     for index = #ns.PERIODS, 1, -1 do
         local p = ns.PERIODS[index]
         local button = L.Button(window.head, p.label, function()

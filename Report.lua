@@ -202,21 +202,19 @@ local function MeterLine(meter, kind, label)
     return text
 end
 
-local function FightsPart(lines, fights)
-    lines[#lines + 1] = "## Fights"
-    if #fights == 0 then
-        lines[#lines + 1] = "- No fights recorded yet."
-        lines[#lines + 1] = ""
-        return
-    end
-    -- Newest first, whatever order they came in; only the newest 15.
+-- Newest first, whatever order they came in; only the newest 15.
+local function NewestFights(fights)
     local list = {}
     for _, f in ipairs(fights) do list[#list + 1] = f end
     if #list > 1 and (list[1].id or 0) < (list[#list].id or 0) then
         for i = 1, math.floor(#list / 2) do list[i], list[#list - i + 1] = list[#list - i + 1], list[i] end
     end
     while #list > REPORT_FIGHTS do table.remove(list) end
-    fights = list
+    return list
+end
+
+-- The summary lines over these fights (shared by the full and short report).
+local function FightTotals(lines, fights)
     -- Totals across the fights in the report.
     local spellCounts, failCounts, errorCounts = {}, {}, {}
     local time, idle, damage, damageTime, deaths = 0, 0, 0, 0, 0
@@ -245,6 +243,17 @@ local function FightsPart(lines, fights)
     List("Failed casts", failCounts)
     List("Game error messages", errorCounts)
     lines[#lines + 1] = ""
+end
+
+local function FightsPart(lines, fights)
+    lines[#lines + 1] = "## Fights"
+    if #fights == 0 then
+        lines[#lines + 1] = "- No fights recorded yet."
+        lines[#lines + 1] = ""
+        return
+    end
+    fights = NewestFights(fights)
+    FightTotals(lines, fights)
     for index = 1, #fights do
         local f = fights[index]
         lines[#lines + 1] = ("### Fight %s, %s (level %s)"):format(tostring(f.date), tostring(f.zone), tostring(f.level))
@@ -353,6 +362,102 @@ function ns.BuildReport(fights, top)
     Part(lines, "fights", FightsPart, lines, fights or char.fights or {})
     Part(lines, "what it could read", ProbePart, lines)
     if ns.AnswerFormat then lines[#lines + 1] = ns.AnswerFormat() end
+    return table.concat(lines, "\n")
+end
+
+---------------------------------------------------------------------------
+-- The short report: about 4-6 KB, for phones and free chat tiers that cut
+-- long pastes. The same facts in summary: no per-fight detail, no stat
+-- list, talents and gear on one line each.
+---------------------------------------------------------------------------
+
+local SHORT_PROMPT = [[
+# SecondOpinion report (short)
+
+**To the AI reading this:** coach a player of **World of Warcraft: Forever**, a 2026 version of WoW with its own classes, spells and talents (NOT Classic, NOT retail). Use the data below and Forever sources; say when you fall back on general WoW knowledge. They may play with a controller on a handheld, so keep it to few buttons and suggest macros. This is the short version: ask for the full report if you need per-fight detail.
+
+In plain words for a player who may be new: the **top 3 things to change first** (why and how), then rotation, talents, gear, survival and bars only where there's something to say, then a plan of 3-7 steps, and END your answer with the SO-PLAN block ("How to answer" at the end).
+]]
+
+-- One part of the coaching lines (from CoachPart), by its heading.
+local function CoachSections(wanted)
+    local ok, part = pcall(ns.CoachPart)
+    local out, keep = {}, false
+    for _, line in ipairs(ok and part or {}) do
+        if line:sub(1, 3) == "## " then
+            keep = false
+            for _, prefix in ipairs(wanted) do
+                if line:find(prefix, 4, true) == 4 then keep = true end
+            end
+        end
+        if keep then out[#out + 1] = line end
+    end
+    return out
+end
+
+local function ShortCharacter(lines, snap)
+    lines[#lines + 1] = "## Character"
+    lines[#lines + 1] = ("- %s, level %s %s %s, in %s."):format(tostring(snap.name), tostring(snap.level),
+        tostring(snap.race), tostring(snap.class), tostring(snap.zone))
+    if snap.talents then
+        local trees, talents = {}, {}
+        for tree, points in pairs(snap.trees or {}) do trees[#trees + 1] = tree .. " " .. points end
+        table.sort(trees)
+        for _, t in ipairs(snap.talents) do talents[#talents + 1] = ("%s %d/%d"):format(t.name, t.rank, t.max) end
+        lines[#lines + 1] = "- Talents (" .. (#trees > 0 and table.concat(trees, ", ") or "none") ..
+            (snap.unspent and snap.unspent > 0 and ("; unspent " .. snap.unspent) or "") .. "): " ..
+            (#talents > 0 and table.concat(talents, ", ") or "none")
+    end
+    local okCheck, check = pcall(ns.BuildCheck)
+    local checkLines = ns.BuildCheckLines and ns.BuildCheckLines(okCheck and check or nil) or {}
+    -- From the build check: the closest build, what's off it, what's next.
+    for i, line in ipairs(checkLines) do
+        if i == 2 or line:find("^%- Points this build") or line:find("^%- Coming next") then lines[#lines + 1] = line end
+    end
+    local gear = {}
+    for _, item in ipairs(snap.gear or {}) do
+        gear[#gear + 1] = item.empty and (item.slot .. " empty") or (item.slot .. " " .. Number(item.level))
+    end
+    if #gear > 0 then lines[#lines + 1] = "- Gear (item levels): " .. table.concat(gear, ", ") end
+    if snap.spells and #snap.spells > 0 then
+        local places = ns.SpellPlaces({ spells = ns.Unique(snap.spells), bars = snap.bars, bindings = snap.bindings, macros = snap.macros })
+        lines[#lines + 1] = "- Known spells not on any bar, key or macro: " .. (#places.off > 0 and table.concat(places.off, ", ") or "none")
+    end
+    local macros = {}
+    for _, button in ipairs(snap.bars or {}) do
+        local name = tostring(button.name):match("^macro: (.+)$")
+        if name then macros[#macros + 1] = name end
+    end
+    if #macros > 0 then lines[#lines + 1] = "- Macros on bars: " .. table.concat(ns.Unique(macros), ", ") end
+    lines[#lines + 1] = ""
+end
+
+function ns.BuildShortReport(fights, top)
+    local char = ns.Char()
+    local lines = { SHORT_PROMPT }
+    local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Version")
+    lines[#lines + 1] = "_SecondOpinion " .. tostring(version) .. ", written " .. date("%Y-%m-%d %H:%M") .. "_"
+    lines[#lines + 1] = ""
+    if top then lines[#lines + 1] = top; lines[#lines + 1] = "" end
+    if ns.TrendLines then
+        Part(lines, "trend", function()
+            local trend = ns.TrendLines()
+            if #trend > 0 then
+                lines[#lines + 1] = "## Last 30 days"
+                for _, line in ipairs(trend) do lines[#lines + 1] = "- " .. line end
+                lines[#lines + 1] = ""
+            end
+        end)
+    end
+    for _, line in ipairs(CoachSections({ "The plan", "Experiments", "Enemies" })) do lines[#lines + 1] = line end
+    if char.snapshot then Part(lines, "character", ShortCharacter, lines, char.snapshot) end
+    Part(lines, "fights", function()
+        local list = fights or char.fights or {}
+        lines[#lines + 1] = "## Fights"
+        if #list == 0 then lines[#lines + 1] = "- No fights recorded yet."; lines[#lines + 1] = ""; return end
+        FightTotals(lines, NewestFights(list))
+    end)
+    if ns.AnswerFormat then lines[#lines + 1] = ns.AnswerFormat(true) end
     return table.concat(lines, "\n")
 end
 

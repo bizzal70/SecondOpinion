@@ -229,6 +229,7 @@ SlashCmdList.SECONDOPINION = function(msg)
     elseif msg == "help" or msg == "?" then
         ns.Print("how it works: 1. Play: every fight is recorded. 2. Ask my AI: copy your report into any AI chat. 3. Paste my AI's answer: its read and plan show in the game. 4. I changed something: after 15 fights you see if it helped.")
         ns.Print("/so opens the window. /so ask: your report, to give your AI. /so paste: paste your AI's answer back. /so results: your AI's read and plan beside SecondOpinion's numbers. /so change: mark a change, to see if it helps. /so button: the minimap button. /so clear: forget this character's fights. Found a bug? /so errors.")
+        if ns.OpenHelp then ns.OpenHelp() end
     else
         ns.ToggleWindow()
     end

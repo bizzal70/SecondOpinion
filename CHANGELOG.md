@@ -1,5 +1,13 @@
 # SecondOpinion
 
+## 0.9.1
+
+- **Short version** on the Ask page: about 5 KB instead of 12 or more, for phones and free AI chats that cut long messages. The same facts in summary (no fight-by-fight detail), and it still asks your AI for the SO-PLAN block. The saved file is always the full report.
+- **A Help page** (Help at the top of the window, or `/so help`): how SecondOpinion and your AI work together, step by step, with the controller buttons.
+- **Each piece of advice shows its evidence** under its title ("Nothing worn in: Neck, Shoulder..."), not just its area.
+- **"No fights yet" says why** (no fights since your change, or in this period) instead of the section vanishing.
+- Switching between the short and full report doesn't build it again.
+
 ## 0.9.0
 
 **Your AI's answer comes back into the game.** Restart the game once for this update (it adds a file).

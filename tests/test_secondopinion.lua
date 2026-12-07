@@ -1015,3 +1015,42 @@ do
     check(line and line:find("Since this plan arrived", 1, true) and line:find("1 fight", 1, true), "the report says what happened since the plan arrived: " .. tostring(line))
     check(ns.BuildReport():find("Since this plan arrived", 1, true), "it's in the report, under the plan")
 end
+
+-- 0.9.1: the short report, key numbers on advice rows, the Help page.
+do
+    local full = ns.BuildReport(ns.Char().fights)
+    local short = ns.BuildShortReport(ns.Char().fights, "## How am I doing? (test)")
+    check(#short < 7000 and #short < #full / 2, ("the short report is short: %d bytes against %d"):format(#short, #full))
+    check(short:find("SO-PLAN 1 " .. ns.FolderName(), 1, true) and short:find("World of Warcraft: Forever", 1, true), "it still asks for the SO-PLAN block, for Forever")
+    check(not short:find("### Fight", 1, true) and not short:find("If you can write files", 1, true), "it leaves out each fight and the plan-file part")
+    check(short:find("- Gear (item levels):", 1, true) and short:find("- Talents (", 1, true) and short:find("Summary of the last", 1, true), "it keeps gear, talents and the fight summary on a line each")
+    check(ns.AnswerFormat():find("If you can write files", 1, true), "the full report still explains the plan file")
+
+    ns.ShowAsk()
+    local size = Button("^Short version$")
+    check(size ~= nil, "the Ask page offers a short version")
+    size.__scripts.OnClick(size)
+    check(Button("^Full version$") ~= nil and AllTexts():find("for phones and free chats", 1, true), "pressing it shows the short one and says so")
+    check(ns.SavedReportText():find("### Fight", 1, true) or ns.SavedReportText():find("## Fights", 1, true), "the saved file stays the full report")
+    Button("^Full version$").__scripts.OnClick(Button("^Full version$"))
+    check(Button("^Short version$") ~= nil, "and back")
+
+    check(ns.FindingKeyLine({ area = "Gear", saw = "Nothing worn in: Neck, Shoulder." }) == "Nothing worn in: Neck, Shoulder", "a finding's second line is its evidence")
+    local long = ns.FindingKeyLine({ area = "Rotation", saw = "For 9 of 34 seconds of fighting you pressed nothing you could have. Longest gap: 6 seconds." })
+    check(#long <= 60 and long:sub(-3) == "...", "a long one is cut at a word: " .. long)
+    check(ns.FindingKeyLine({ area = "Gear" }) == "Gear", "with nothing seen, the area")
+
+    ns.OpenHelp()
+    local t = AllTexts()
+    check(t:find("How SecondOpinion and your AI work together", 1, true) and t:find("On a controller", 1, true) and t:find(ns.ASK_PROMPT, 1, true), "the Help page explains the loop and the controller")
+    check(Button("^Help$") ~= nil, "Help is in the title bar")
+    local helpText
+    for _, r in ipairs(regions) do if r.__text and r.__text:find("How SecondOpinion and your AI work together", 1, true) then helpText = r end end
+    local function Visible(frame)
+        while frame do if frame.__shown == false then return false end; frame = frame.__parent end
+        return true
+    end
+    check(helpText and Visible(helpText), "the Help text shows")
+    SecondOpinionWindow.padBack()
+    check(not Visible(helpText), "B leaves the Help page")
+end
