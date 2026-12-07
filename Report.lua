@@ -217,23 +217,24 @@ local function FightsPart(lines, fights)
     end
     while #list > REPORT_FIGHTS do table.remove(list) end
     fights = list
-    local first = 1
     -- Totals across the fights in the report.
     local spellCounts, failCounts, errorCounts = {}, {}, {}
     local time, idle, damage, damageTime, deaths = 0, 0, 0, 0, 0
-    for index = first, #fights do
-        local f = fights[index]
-        time = time + (f.duration or 0)
-        idle = idle + (f.idle or 0)
+    for _, f in ipairs(fights) do
+        -- The same numbers as the advice (ns.FightNumbers).
+        local n = ns.FightNumbers(f)
+        if not n.tiny then
+            time = time + n.time
+            idle = idle + n.idle
+            if n.dps then damage = damage + n.damage; damageTime = damageTime + n.damageTime end
+        end
         if f.died then deaths = deaths + 1 end
         for _, cast in ipairs(f.casts or {}) do spellCounts[cast.spell] = (spellCounts[cast.spell] or 0) + 1 end
         for key, n in pairs(f.fails or {}) do failCounts[key] = (failCounts[key] or 0) + n end
         for key, n in pairs(f.errors or {}) do errorCounts[key] = (errorCounts[key] or 0) + n end
-        local done = f.meter and f.meter.DamageDone
-        if done and done.total and f.duration then damage = damage + done.total; damageTime = damageTime + f.duration end
     end
     lines[#lines + 1] = ("- Summary of the last %d fights: %s seconds in combat, %s seconds idle (%d%%), %d deaths%s."):format(
-        #fights - first + 1, Number(time), Number(idle), time > 0 and math.floor(idle / time * 100 + 0.5) or 0, deaths,
+        #fights, Number(time), Number(idle), time > 0 and math.floor(idle / time * 100 + 0.5) or 0, deaths,
         damageTime > 0 and (", about " .. Number(damage / damageTime) .. " damage per second overall") or "")
     local function List(label, counts)
         local parts = {}
@@ -297,6 +298,17 @@ local function ProbePart(lines)
     lines[#lines + 1] = ""
 end
 
+-- One part of the report; if it fails, the rest is still written and
+-- the AI is told what's missing.
+local function Part(lines, name, fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then
+        lines[#lines + 1] = "- (SecondOpinion could not write its " .. name .. " part: " .. tostring(err):sub(1, 120) .. ")"
+        lines[#lines + 1] = ""
+        if ns.LogError then pcall(ns.LogError, "report: " .. name, err, "") end
+    end
+end
+
 function ns.BuildReport(fights, top)
     local char = ns.Char()
     local lines = {}
@@ -306,19 +318,22 @@ function ns.BuildReport(fights, top)
     lines[#lines + 1] = ""
     if top then lines[#lines + 1] = top; lines[#lines + 1] = "" end
     if ns.HistoryLines then
-        local days = ns.HistoryLines()
-        if #days > 0 then
-            lines[#lines + 1] = "## Last 30 days (one line per day played, newest first)"
-            for _, line in ipairs(ns.TrendLines()) do lines[#lines + 1] = "- Trend: " .. line end
-            for _, line in ipairs(days) do lines[#lines + 1] = line end
-            lines[#lines + 1] = ""
-        end
+        Part(lines, "last 30 days", function()
+            local days = ns.HistoryLines()
+            if #days > 0 then
+                local trend = ns.TrendLines()
+                lines[#lines + 1] = "## Last 30 days (one line per day played, newest first)"
+                for _, line in ipairs(trend) do lines[#lines + 1] = "- Trend: " .. line end
+                for _, line in ipairs(days) do lines[#lines + 1] = line end
+                lines[#lines + 1] = ""
+            end
+        end)
     end
     if ns.CoachPart then
         local ok, part = pcall(ns.CoachPart)
         for _, line in ipairs(ok and part or {}) do lines[#lines + 1] = line end
     end
-    if char.snapshot then CharacterPart(lines, char.snapshot) end
+    if char.snapshot then Part(lines, "character", CharacterPart, lines, char.snapshot) end
     if ns.CraftedPart then
         local okCheck, check = pcall(ns.BuildCheck)
         local okCraft, part = pcall(ns.CraftedPart, char.snapshot or {}, okCheck and check or nil)
@@ -335,8 +350,8 @@ function ns.BuildReport(fights, top)
         lines[#lines + 1] = "- Not available: SessionRecap is " .. tostring(okPace and state or "unreadable") .. "."
     end
     lines[#lines + 1] = ""
-    FightsPart(lines, fights or char.fights or {})
-    ProbePart(lines)
+    Part(lines, "fights", FightsPart, lines, fights or char.fights or {})
+    Part(lines, "what it could read", ProbePart, lines)
     if ns.PLAN_FORMAT then lines[#lines + 1] = (ns.PLAN_FORMAT:gsub("%%s", ns.FolderName())) end
     return table.concat(lines, "\n")
 end

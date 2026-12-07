@@ -20,6 +20,19 @@ end
 function ns.Days()
     local char = ns.Char()
     char.days = type(char.days) == "table" and char.days or {}
+    -- An entry from an older version (or a hand-edited file) can't break
+    -- the report: missing numbers count as 0, and non-tables go.
+    for i = #char.days, 1, -1 do
+        local d = char.days[i]
+        if type(d) ~= "table" or type(d.date) ~= "string" then
+            table.remove(char.days, i)
+        else
+            for _, key in ipairs({ "fights", "seconds", "idle", "damage", "damageTime", "deaths" }) do
+                if type(d[key]) ~= "number" then d[key] = 0 end
+            end
+            if type(d.killers) ~= "table" then d.killers = {} end
+        end
+    end
     local cutoff = Cutoff()
     while char.days[1] and (char.days[1].date or "") < cutoff do table.remove(char.days, 1) end
     return char.days
@@ -49,12 +62,16 @@ end
 function ns.AddToDay(f)
     local day = ns.Day()
     day.fights = day.fights + 1
-    day.seconds = day.seconds + (f.duration or 0)
-    day.idle = day.idle + (f.idle or 0)
-    local done = f.meter and f.meter.DamageDone
-    if done and done.total and f.duration and f.duration > 0 then
-        day.damage = day.damage + done.total
-        day.damageTime = day.damageTime + f.duration
+    -- The same numbers as the advice (ns.FightNumbers): tiny fights and
+    -- fights with nothing cast don't count toward idle or damage.
+    local n = ns.FightNumbers and ns.FightNumbers(f) or { time = f.duration or 0, idle = f.idle or 0 }
+    if not n.tiny then
+        day.seconds = day.seconds + n.time
+        day.idle = day.idle + n.idle
+        if n.dps then
+            day.damage = day.damage + n.damage
+            day.damageTime = day.damageTime + n.damageTime
+        end
     end
     if f.died then
         day.deaths = day.deaths + 1

@@ -103,7 +103,18 @@ local function TalentMateState()
     return exists and "installed, not running" or "not installed"
 end
 
+-- Read once per moment: one report asks for it three times (advice,
+-- talents, crafted upgrades), and it reads every talent.
+local checked, checkedAt
+local BuildCheckNow
 function ns.BuildCheck()
+    local now = GetTime and GetTime() or 0
+    if checkedAt and now - checkedAt < 2 then return checked end
+    checked, checkedAt = BuildCheckNow(), now
+    return checked
+end
+
+function BuildCheckNow()
     local _, class = UnitClass("player")
     local builds = ns.BUILDS and ns.BUILDS[class]
     local level = UnitLevel("player") or 0

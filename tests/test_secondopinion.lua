@@ -794,10 +794,24 @@ do
         local casts = { { t = 0, spell = "Judgement" }, { t = 1.5, spell = "Holy Strike" }, { t = 10, spell = "Judgement" }, { t = 11.5, spell = "Holy Strike" } }
         for _, c in ipairs(extra or {}) do casts[#casts + 1] = c end
         table.sort(casts, function(a, b) return a.t < b.t end)
-        return { casts = casts, fails = { Judgement = 2, ["Holy Strike"] = 1 }, duration = 14 }
+        return { casts = casts, fails = { Judgement = 2, ["Holy Strike"] = 1 }, errors = { ["Spell is not ready yet."] = 3 }, duration = 14 }
     end
     local history = { F(), F(), F(), F() }
     local cds = ns.Cooldowns(history)
+    -- 0.8.4: only "not ready" refusals teach a cooldown, not range or mana.
+    local ranged = { F(), F(), F(), F() }
+    for _, f in ipairs(ranged) do f.errors = { ["Out of range."] = 3 } end
+    check(next(ns.Cooldowns(ranged)) == nil, "presses refused for range teach no cooldown")
+    local perSpell = { F(), F(), F(), F() }
+    for _, f in ipairs(perSpell) do f.errors = { ["Spell is not ready yet."] = 1 }; f.notReady = { Judgement = 1 } end
+    local learned = ns.Cooldowns(perSpell)
+    check(learned["Judgement"] == 10 and not learned["Holy Strike"], "since 0.8.4, the refusal is matched to its spell")
+    -- A long fight costs little: 400 casts over 20 minutes.
+    local long = { casts = {}, duration = 1200 }
+    for i = 1, 400 do long.casts[i] = { t = i * 3, spell = (i % 2 == 0) and "Judgement" or "Holy Strike" } end
+    local clock0 = os.clock()
+    ns.Waiting(long, cds)
+    check(os.clock() - clock0 < 0.05, "waiting on a 400-cast fight takes under 50 ms here: " .. (os.clock() - clock0))
     check(cds["Judgement"] == 10 and cds["Holy Strike"] == 10, "cooldowns are learned from your own fights: " .. tostring(cds["Judgement"]) .. ", " .. tostring(cds["Holy Strike"]))
     local short = { casts = { { t = 0, spell = "Judgement" }, { t = 1.5, spell = "Holy Strike" } }, duration = 9, idle = 6 }
     local waiting, names = ns.Waiting(short, cds)
@@ -811,4 +825,83 @@ do
     local w = ns.Waiting(readyAgain, cds)
     check(w > 6.9 and w < 7.1, "once Judgement is ready again, the pause counts as idle (" .. tostring(w) .. ")")
     check(ns.LATER_SLOTS["Head"] == 20 and ns.LATER_SLOTS["Shoulder"] == 18, "head from 20 and shoulders from 18, as Forever's items allow")
+end
+
+-- 0.8.4: the engineering pass.
+do
+    local char = ns.Char()
+    local function Pull(body)
+        IN_COMBAT = true; Fire("PLAYER_REGEN_DISABLED")
+        Wait(0.5); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 1)
+        body()
+        Wait(2); IN_COMBAT = false; Fire("PLAYER_REGEN_ENABLED")
+    end
+    -- A "not ready" message and its failed press, in either order, name that spell.
+    Pull(function()
+        Wait(1); Fire("UI_ERROR_MESSAGE", 50, "Spell is not ready yet."); Fire("UNIT_SPELLCAST_FAILED", "player", "a", 2)
+        Wait(1); Fire("UNIT_SPELLCAST_FAILED", "player", "a", 1); Fire("UI_ERROR_MESSAGE", 50, "Spell is not ready yet.")
+        Wait(1); Fire("UI_ERROR_MESSAGE", 50, "Out of range."); Fire("UNIT_SPELLCAST_FAILED", "player", "a", 3)
+    end)
+    for _ = 1, 6 do RunAfters() end
+    local f = char.fights[#char.fights]
+    check(f.notReady and f.notReady["Judgement"] == 1 and f.notReady["Holy Strike"] == 1 and not f.notReady["Seal of Righteousness"],
+        "a 'not ready' refusal is matched to its spell, in either order; out of range isn't one")
+
+    -- Chain pulls: the meter waits for the next fight to end instead of saving hidden numbers.
+    MeterHidden = 1
+    Pull(function() end)
+    local first = char.fights[#char.fights]
+    IN_COMBAT = true; Fire("PLAYER_REGEN_DISABLED")
+    for _ = 1, 30 do RunAfters() end
+    check(first.meter == nil, "while the next fight goes on, the last one's meter waits")
+    Wait(2); IN_COMBAT = false; Fire("PLAYER_REGEN_ENABLED")
+    for _ = 1, 30 do RunAfters() end
+    check(first.meter and first.meter.DamageDone and first.meter.DamageDone.total == 900, "after it, the meter is read with real numbers")
+
+    -- No damage meter at all: the day, coaching and the window still follow.
+    local meterWas = C_DamageMeter
+    C_DamageMeter = nil
+    local dayFights = ns.Day().fights
+    Pull(function() Wait(2); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 2) end)
+    for _ = 1, 6 do RunAfters() end
+    C_DamageMeter = meterWas
+    check(ns.Day().fights == dayFights + 1, "without a damage meter the fight still counts toward the day")
+
+    -- A level-up point isn't a test; a respec is.
+    ns.NoteTalents("Retribution 20")
+    local before = #char.experiments
+    ns.NoteTalents("Retribution 21")
+    check(#char.experiments == before, "a new point from a level-up starts no test")
+    ns.NoteTalents("Holy 5, Retribution 16")
+    check(#char.experiments == before + 1 and char.experiments[#char.experiments].label:find("New talents", 1, true), "moving points does: " .. tostring(char.experiments[#char.experiments].label))
+
+    -- A plan step's test survives ten newer ones.
+    local planTest = ns.StartExperiment("Plan step test", "plan", true)
+    for i = 1, 12 do ns.StartExperiment("Respec " .. i, "talents") end
+    local kept = false
+    for _, e in ipairs(char.experiments) do if e == planTest then kept = true end end
+    check(kept and #char.experiments == 10, "a plan step's test isn't trimmed by newer ones")
+
+    -- One idle %, one damage per second: the after-fight line and the advice agree.
+    local n = ns.FightNumbers(first)
+    check(n.dps and math.abs(n.dps - 900 / 12) < 0.01, "a fight's damage per second is over the meter's own seconds")
+
+    -- An old or broken day entry can't break the report.
+    table.insert(char.days, 1, { date = ns.Days()[1] and ns.Days()[1].date or "2026-12-06" })
+    table.insert(char.days, 1, "junk")
+    local okReport, text = pcall(ns.BuildReport)
+    check(okReport and type(text) == "string" and text:find("## Last 30 days", 1, true), "a day missing its numbers, or not a table, doesn't break the report")
+
+    -- ns.Try passes every value back, nils in between included.
+    local ok, a, b, c = ns.Try("test", function() return 1, nil, 3 end)
+    check(ok and a == 1 and b == nil and c == 3, "ns.Try keeps every value")
+
+    -- No snapshot in a fight.
+    IN_COMBAT = true
+    check(ns.TakeSnapshot() == false, "no snapshot is taken in a fight")
+    IN_COMBAT = false
+
+    -- /so clear clears what was measured from the fights too.
+    SlashCmdList.SECONDOPINION("clear")
+    check(#char.fights == 0 and #char.experiments == 0 and next(char.best) == nil, "/so clear also clears tests and best fights")
 end

@@ -11,6 +11,7 @@ local GCD = 1.5
 local fight          -- the fight going on, or nil
 local recent = {}    -- the last casts out of combat (an opener cast just before the fight)
 local castFrom       -- when the cast in progress began: { spell id, time }
+local failedAt, failedSpell, notReadyAt   -- to pair a failed press with a "not ready" message
 -- Shots that repeat by themselves: they say nothing about pressing buttons.
 local AUTO = { [75] = true, [5019] = true, [6603] = true }
 local function IsAuto(id)
@@ -31,15 +32,87 @@ end
 -- is taken out of a fight's idle and kept as f.waiting.
 ---------------------------------------------------------------------------
 
+-- The stretches of a fight with nothing pressed: each gap longer than a
+-- global cooldown between one press's end and the next one's start (the
+-- part after the global cooldown), and after the last press until the
+-- fight ended (unless you died). A cast with a cast time is busy from when
+-- it began; a channel until it stopped. Auto Shot and wand shots fire by
+-- themselves and don't count. The one place idle time is worked out.
+-- Returns { {from, to}, ... }, the first press's time and the longest gap.
+function ns.IdleStretches(casts, duration, died)
+    local stretches, longest, previous, first = {}, 0, 0, nil
+    for _, c in ipairs(casts or {}) do
+        if not c.auto and type(c.t) == "number" then
+            local from = math.max(c.from or c.t, 0)
+            first = first or from
+            local gap = from - previous
+            if gap > GCD then stretches[#stretches + 1] = { previous + GCD, from } end
+            if gap > longest then longest = gap end
+            previous = math.max(previous, c.to or c.t)
+        end
+    end
+    duration = duration or 0
+    local tail = duration - previous
+    if not died and tail > GCD then
+        stretches[#stretches + 1] = { previous + GCD, duration }
+        if tail > longest then longest = tail end
+    end
+    return stretches, first, longest
+end
+
+local function Length(spans)
+    local n = 0
+    for _, s in ipairs(spans) do n = n + (s[2] - s[1]) end
+    return n
+end
+ns.SpanLength = Length
+
+-- Spans sorted and joined where they touch.
+local function Merge(spans)
+    table.sort(spans, function(a, b) return a[1] < b[1] end)
+    local out = {}
+    for _, s in ipairs(spans) do
+        local last = out[#out]
+        if last and s[1] <= last[2] then
+            if s[2] > last[2] then last[2] = s[2] end
+        else
+            out[#out + 1] = { s[1], s[2] }
+        end
+    end
+    return out
+end
+
+-- Where two sorted, joined span lists overlap.
+local function Overlap(a, b)
+    local out, i, j = {}, 1, 1
+    while a[i] and b[j] do
+        local from, to = math.max(a[i][1], b[j][1]), math.min(a[i][2], b[j][2])
+        if to > from then out[#out + 1] = { from, to } end
+        if a[i][2] < b[j][2] then i = i + 1 else j = j + 1 end
+    end
+    return out
+end
+
+-- The game's "not ready yet" messages.
+function ns.NotReadyText(text)
+    if type(text) ~= "string" then return false end
+    if text == _G.ERR_SPELL_COOLDOWN or text == _G.SPELL_FAILED_NOT_READY or text == _G.ERR_ABILITY_COOLDOWN then return true end
+    local lower = text:lower()
+    return (lower:find("not ready", 1, true) or lower:find("can't do that yet", 1, true)) and true or false
+end
+
 -- Each spell's cooldown, learned from your own fights: the shortest time
 -- between two casts of it in one fight, for a spell seen at least 3 times
--- that way and that the game refused at least once (pressed before it was
--- ready). Forever hides cooldowns from addons in a fight, so this is
--- read from what you did. { [name] = seconds }
+-- that way and that the game refused as "not ready" at least once.
+-- Forever hides cooldowns from addons in a fight, so this is read from
+-- what you did. A press refused for range or mana says nothing about a
+-- cooldown, so only "not ready" counts: per spell since 0.8.4
+-- (f.notReady); before that, a failed press in a fight with a "not ready"
+-- message. { [name] = seconds }
 local LEARN_MIN, LEARN_MAX = 4, 30
-function ns.Cooldowns(fights)
+local function Learn(fights)
     local gaps, refused = {}, {}
-    for _, f in ipairs(fights or ns.Char().fights or {}) do
+    for _, f in ipairs(fights) do
         local last = {}
         for _, c in ipairs(f.casts or {}) do
             local s = c.spell
@@ -56,8 +129,20 @@ function ns.Cooldowns(fights)
                 last[s] = c.t
             end
         end
-        for s, n in pairs(f.fails or {}) do
-            if type(n) == "number" and n > 0 then refused[s] = true end
+        if type(f.notReady) == "table" then
+            for s, n in pairs(f.notReady) do
+                if type(n) == "number" and n > 0 then refused[s] = true end
+            end
+        else
+            local said = false
+            for text in pairs(f.errors or {}) do
+                if ns.NotReadyText(text) then said = true; break end
+            end
+            if said then
+                for s, n in pairs(f.fails or {}) do
+                    if type(n) == "number" and n > 0 then refused[s] = true end
+                end
+            end
         end
     end
     local cds = {}
@@ -67,9 +152,21 @@ function ns.Cooldowns(fights)
     return cds
 end
 
+-- Learned once per new fight, not on every look.
+local cdCache, cdKey
+function ns.Cooldowns(fights)
+    if fights then return Learn(fights) end
+    local list = ns.Char().fights or {}
+    local newest = list[#list]
+    local key = #list .. ":" .. tostring(newest and newest.id)
+    if cdKey ~= key then cdCache, cdKey = Learn(list), key end
+    return cdCache
+end
+
 -- The idle seconds of a fight when every cooldown spell cast in it was
 -- cooling down, and those spells' names. None if a spell without a
 -- cooldown was cast 3 or more times (a filler you could have pressed).
+-- Worked out from spans, so a long fight costs no more than a short one.
 function ns.Waiting(f, cds)
     local casts = f.casts or {}
     local count, rotation = {}, {}
@@ -81,36 +178,18 @@ function ns.Waiting(f, cds)
     end
     if #rotation == 0 then return 0 end
     table.sort(rotation)
-    local function AllCooling(t)
-        for _, s in ipairs(rotation) do
-            local cooling = false
-            for _, c in ipairs(casts) do
-                if c.spell == s and c.t <= t and t < c.t + cds[s] then cooling = true; break end
-            end
-            if not cooling then return false end
+    -- When every one of them was cooling down at once.
+    local cooling
+    for _, s in ipairs(rotation) do
+        local spans = {}
+        for _, c in ipairs(casts) do
+            if c.spell == s and type(c.t) == "number" then spans[#spans + 1] = { c.t, c.t + cds[s] } end
         end
-        return true
+        spans = Merge(spans)
+        cooling = cooling and Overlap(cooling, spans) or spans
     end
-    local waiting = 0
-    local function Stretch(a, b)
-        local t = a
-        while t < b - 0.001 do
-            local step = math.min(0.1, b - t)
-            if AllCooling(t + step / 2) then waiting = waiting + step end
-            t = t + step
-        end
-    end
-    -- The same idle stretches as the recorder counts.
-    local previous = 0
-    for _, c in ipairs(casts) do
-        if not c.auto and type(c.t) == "number" then
-            local from = math.max(c.from or c.t, 0)
-            if from - previous > GCD then Stretch(previous + GCD, from) end
-            previous = math.max(previous, c.to or c.t)
-        end
-    end
-    local d = f.duration or 0
-    if not f.died and d - previous > GCD then Stretch(previous + GCD, d) end
+    local stretches = ns.IdleStretches(casts, f.duration, f.died)
+    local waiting = Length(Overlap(Merge(stretches), cooling))
     return math.floor(waiting * 10 + 0.5) / 10, rotation
 end
 
@@ -200,7 +279,7 @@ local function Start()
     local t = Now()
     fight = {
         date = date("%Y-%m-%d %H:%M:%S"), start = t, zone = GetRealZoneText and GetRealZoneText(),
-        level = UnitLevel("player"), casts = {}, fails = {}, errors = {}, enemies = {}, seen = {}, session = ns.session, at = time and time() or nil,
+        level = UnitLevel("player"), casts = {}, fails = {}, notReady = {}, errors = {}, enemies = {}, seen = {}, session = ns.session, at = time and time() or nil,
     }
     -- The meter's sessions before this fight: this fight's is a newer one.
     fight.meterBefore = NewestMeterId() or -1
@@ -229,6 +308,13 @@ local function FightMeterId(saved)
     if pick then saved.meterId = pick; return pick end
     -- No newer session (the meter may reuse one): the newest, as before.
     return NewestMeterId()
+end
+
+-- A side detail of the meter: left out while hidden, without counting as
+-- "still hidden" (only the amounts hold the read back).
+local function Side(value)
+    if value ~= nil and issecretvalue and issecretvalue(value) then return nil end
+    return value
 end
 
 local function MeterSession(kind, saved)
@@ -265,10 +351,10 @@ local function MeterSession(kind, saved)
                 spell = ns.SpellNameOf(ns.Plain(spell.spellID)),
                 total = ns.Plain(spell.totalAmount, "meter: spell amounts"),
                 perSecond = ns.Plain(spell.amountPerSecond),
-                from = ns.Plain(spell.creatureName),
-                avoidable = ns.Plain(spell.isAvoidable),
-                deadly = ns.Plain(spell.isDeadly),
-                overkill = ns.Plain(spell.overkillAmount),
+                from = Side(spell.creatureName),
+                avoidable = Side(spell.isAvoidable),
+                deadly = Side(spell.isDeadly),
+                overkill = Side(spell.overkillAmount),
             }
         end
         table.sort(out.spells, function(a, b) return (a.total or 0) > (b.total or 0) end)
@@ -309,27 +395,10 @@ local function ReadRecap(saved)
     saved.recap = hits
 end
 
--- Forever keeps the meter hidden for a moment after a fight; ask again
--- every half second until it shows (up to 10 seconds).
-local function ReadMeter(saved, tries)
-    if not C_DamageMeter then ns.Note("damage meter", "missing"); return end
-    local available, reason = ns.Read("meter: available", C_DamageMeter.IsDamageMeterAvailable)
-    ns.Note("meter: available", tostring(available) .. (reason and reason ~= "" and (" (" .. tostring(reason) .. ")") or ""))
-    if InCombatLockdown and InCombatLockdown() and tries < 20 then
-        C_Timer.After(0.5, function() pcall(ReadMeter, saved, tries + 1) end)
-        return
-    end
-    ns.hiddenSeen = 0
-    local meter = {}
-    for _, kind in ipairs({ "DamageDone", "HealingDone", "DamageTaken", "AvoidableDamageTaken", "Interrupts" }) do
-        meter[kind] = MeterSession(kind, saved)
-    end
-    if ns.hiddenSeen > 0 and tries < 20 then
-        C_Timer.After(0.5, function() pcall(ReadMeter, saved, tries + 1) end)
-        return
-    end
-    ns.Note("meter: seconds until it showed", tostring(tries * 0.5 + 0.5) .. (ns.hiddenSeen > 0 and " (still partly hidden)" or ""))
-    saved.meter = meter
+-- Everything after a fight that doesn't need the meter: the death
+-- recap, the day, coaching, the window and the report. Runs even when the
+-- meter can't be read.
+local function FinishFight(saved)
     saved.meterBefore = nil
     if saved.died then pcall(ReadRecap, saved) end
     if ns.AddToDay then pcall(ns.AddToDay, saved) end
@@ -338,6 +407,38 @@ local function ReadMeter(saved, tries)
     if ns.RefreshWindow then ns.RefreshWindow() end
     -- The snapshot and saved report follow along (at most every 30 s).
     if ns.RefreshSoon then ns.RefreshSoon() end
+end
+
+-- Forever keeps the meter hidden for a moment after a fight; ask again
+-- every half second until it shows (up to 10 seconds). If a new pull
+-- starts first, wait for it to end (up to 10 minutes): the numbers are
+-- hidden in a fight, and this fight's meter session is already known, so
+-- reading it later is safe.
+local function ReadMeter(saved, tries, waited)
+    waited = waited or 0
+    if not (C_DamageMeter and C_DamageMeter.GetCombatSessionFromID) then
+        ns.Note("damage meter", "missing")
+        FinishFight(saved)
+        return
+    end
+    local available, reason = ns.Read("meter: available", C_DamageMeter.IsDamageMeterAvailable)
+    ns.Note("meter: available", tostring(available) .. (reason and reason ~= "" and (" (" .. tostring(reason) .. ")") or ""))
+    if InCombatLockdown and InCombatLockdown() and waited < 600 then
+        C_Timer.After(1, function() pcall(ReadMeter, saved, tries, waited + 1) end)
+        return
+    end
+    ns.hiddenSeen = 0
+    local meter = {}
+    for _, kind in ipairs({ "DamageDone", "HealingDone", "DamageTaken", "AvoidableDamageTaken", "Interrupts" }) do
+        meter[kind] = MeterSession(kind, saved)
+    end
+    if ns.hiddenSeen > 0 and tries < 20 then
+        C_Timer.After(0.5, function() pcall(ReadMeter, saved, tries + 1, waited) end)
+        return
+    end
+    ns.Note("meter: seconds until it showed", tostring(tries * 0.5 + 0.5) .. (ns.hiddenSeen > 0 and " (still partly hidden)" or ""))
+    saved.meter = meter
+    FinishFight(saved)
 end
 
 local function Stop()
@@ -352,26 +453,6 @@ local function Stop()
     if not saved.died and UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then
         saved.died, saved.diedAt = true, math.floor(saved.duration * 10 + 0.5) / 10
     end
-    -- Idle time: gaps longer than a global cooldown between one press's end
-    -- and the next one's start. A cast with a cast time is busy from when
-    -- it began; a channel until it stopped. Auto Shot and wand shots don't
-    -- count: they fire by themselves.
-    local idle, longest, previous, first = 0, 0, 0, nil
-    for _, cast in ipairs(saved.casts) do
-        if not cast.auto then
-            local from = math.max(cast.from or cast.t, 0)
-            first = first or from
-            local gap = from - previous
-            if gap > GCD then idle = idle + (gap - GCD) end
-            if gap > longest then longest = gap end
-            previous = math.max(previous, cast.to or cast.t)
-        end
-    end
-    -- After the last cast until the fight ended counts too (unless you died).
-    local tail = saved.duration - previous
-    if not saved.died and tail > GCD then idle = idle + (tail - GCD); if tail > longest then longest = tail end end
-    saved.firstCast = first
-    saved.idle, saved.longestGap = idle, longest
     -- Kept for the window's timeline: when a cast began (cast times) and
     -- when a channel stopped, only where they differ from the cast itself.
     local function Round(x) return math.floor(x * 10 + 0.5) / 10 end
@@ -381,6 +462,10 @@ local function Stop()
         cast.t = Round(cast.t)
         cast.channel = nil
     end
+    -- Idle time (see ns.IdleStretches).
+    local stretches, first, longest = ns.IdleStretches(saved.casts, saved.duration, saved.died)
+    saved.firstCast = first
+    saved.idle, saved.longestGap = Length(stretches), longest
     pcall(ns.TakeOutWaiting, saved)
     saved.start = nil
     local char = ns.Char()
@@ -442,11 +527,23 @@ frame:SetScript("OnEvent", function(self, event, unit, a2, a3)
     elseif event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" then
         if unit ~= "player" or not fight then return end
         local name = ns.SpellNameOf(ns.Plain(a3))
-        if name then AddCount(fight.fails, name .. (event == "UNIT_SPELLCAST_INTERRUPTED" and " (interrupted)" or "")) end
+        if name then
+            AddCount(fight.fails, name .. (event == "UNIT_SPELLCAST_INTERRUPTED" and " (interrupted)" or ""))
+            if event == "UNIT_SPELLCAST_FAILED" then
+                if notReadyAt == Now() then AddCount(fight.notReady, name) end
+                failedAt, failedSpell = Now(), name
+            end
+        end
     elseif event == "UI_ERROR_MESSAGE" then
         if fight then
             local text = ns.Plain(a2)
-            if type(text) == "string" then AddCount(fight.errors, text) end
+            if type(text) == "string" then
+                AddCount(fight.errors, text)
+                if ns.NotReadyText(text) then
+                    if failedAt == Now() and failedSpell then AddCount(fight.notReady, failedSpell) end
+                    notReadyAt = Now()
+                end
+            end
         end
     elseif event == "PLAYER_TARGET_CHANGED" then
         NoteTarget()

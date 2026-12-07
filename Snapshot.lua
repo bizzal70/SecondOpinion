@@ -86,7 +86,7 @@ local function Stats()
         stats[#stats + 1] = { name, ns.Plain(effective) }
     end
     local function Add(name, fn, ...)
-        local value = fn and ns.Read("stat " .. name, fn, ...)
+        local value = fn and ns.Plain(ns.Read("stat " .. name, fn, ...))
         if type(value) == "number" then stats[#stats + 1] = { name, value } end
     end
     Add("Health", UnitHealthMax, "player")
@@ -208,6 +208,9 @@ local function Macros()
 end
 
 function ns.TakeSnapshot()
+    -- Not in a fight: Forever hides many values then, and the last
+    -- snapshot from before it is the better one.
+    if InCombatLockdown and InCombatLockdown() then return false end
     local snap = {}
     snap.time = date("%Y-%m-%d %H:%M")
     snap.name = UnitName("player")

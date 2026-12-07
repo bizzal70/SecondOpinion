@@ -204,8 +204,13 @@ SLASH_SECONDOPINION2 = "/secondopinion"
 SlashCmdList.SECONDOPINION = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
     if msg == "clear" then
-        ns.Char().fights = {}
-        ns.Print("fights cleared for this character.")
+        -- Everything measured from those fights goes too: experiments
+        -- would be judged against fights that are gone, and best-fight
+        -- ghosts would point at them.
+        local char = ns.Char()
+        char.fights, char.experiments, char.best = {}, {}, {}
+        char.lastAsk, char.undoAsk = nil, nil
+        ns.Print("fights cleared for this character (and the tests and best fights measured from them).")
         if ns.RefreshWindow then ns.RefreshWindow() end
     elseif msg == "button" then
         SecondOpinionDB.minimapButton = SecondOpinionDB.minimapButton == false

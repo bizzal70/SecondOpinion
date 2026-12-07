@@ -133,7 +133,16 @@ function ns.StartExperiment(label, kind, once)
     end
     local e = { label = label, kind = kind, from = LastFightId(), started = date("%Y-%m-%d %H:%M") }
     table.insert(char.experiments, e)
-    while #char.experiments > 10 do table.remove(char.experiments, 1) end
+    -- Keep the newest 10. A plan step's experiment goes last: its verdict
+    -- is what ticks the step, so losing it would un-tick the step and
+    -- start the 15 fights over.
+    while #char.experiments > 10 do
+        local drop = 1
+        for i, x in ipairs(char.experiments) do
+            if x.kind ~= "plan" then drop = i; break end
+        end
+        table.remove(char.experiments, drop)
+    end
     return e
 end
 
@@ -231,12 +240,34 @@ function ns.GroupLabel(g)
     return table.concat(labels, "; ", 1, #labels - 1) .. " and " .. labels[#labels]
 end
 
+-- "Holy 1, Retribution 14" to { Holy = 1, Retribution = 14 }.
+local function TreePoints(key)
+    local points = {}
+    for tree, n in tostring(key or ""):gmatch("([^,]-)%s*(%d+)") do
+        tree = tree:gsub("^%s+", "")
+        if tree ~= "" then points[tree] = tonumber(n) end
+    end
+    return points
+end
+
+-- Whether going from one talent key to the next moved or removed points
+-- (a respec), not only added new ones.
+function ns.TalentsMoved(from, to)
+    local before, after = TreePoints(from), TreePoints(to)
+    for tree, n in pairs(before) do
+        if (after[tree] or 0) < n then return true end
+    end
+    return false
+end
+
 -- A talent change starts an experiment by itself.
 function ns.NoteTalents(talents)
     if type(talents) ~= "string" or talents == "" then return end
     local char = ns.Char()
-    if char.talentKey and char.talentKey ~= talents then
-        ns.StartExperiment(("Talents changed: %s to %s"):format(char.talentKey, talents), "talents")
+    -- Only a real change is tested: points moved or taken back. A new
+    -- point from a level-up just follows the build.
+    if char.talentKey and char.talentKey ~= talents and ns.TalentsMoved(char.talentKey, talents) then
+        ns.StartExperiment(("New talents: %s (was %s)"):format(talents, char.talentKey), "talents")
     end
     char.talentKey = talents
 end
@@ -329,9 +360,7 @@ function ns.EnemyKind(f)
 end
 
 local function FightDPS(f)
-    local done = f.meter and f.meter.DamageDone
-    local seconds = done and tonumber(done.duration) or f.duration
-    return done and done.total and seconds and seconds > 0 and done.total / seconds or nil
+    return ns.FightNumbers(f).dps
 end
 
 function ns.NoteBest(f)
@@ -427,7 +456,9 @@ end
 -- On the first login of a week: last week, in chat.
 function ns.WeeklyNotice()
     local char = ns.Char()
-    local week = date("%Y-%W")
+    -- The week by its Monday's date ("%W" restarts at New Year mid-week).
+    local wday = tonumber(date("%w")) or 1
+    local week = date("%Y-%m-%d", (time and time() or 0) - ((wday + 6) % 7) * 86400)
     if char.lastWeek == week then return end
     local first = char.lastWeek ~= nil
     char.lastWeek = week

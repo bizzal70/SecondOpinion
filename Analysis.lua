@@ -97,11 +97,14 @@ ns.Median = Median
 
 -- The longest stretch with nothing cast after the first spell of a fight.
 local function LongestStall(f)
-    local casts = f.casts or {}
-    if #casts == 0 then return nil end
-    local longest, previous = 0, math.max(casts[1].t or 0, 0)
-    for i = 2, #casts do
-        local at = math.max(casts[i].t or 0, 0)
+    local casts, presses = f.casts or {}, {}
+    for _, c in ipairs(casts) do
+        if not c.auto and type(c.t) == "number" then presses[#presses + 1] = c end
+    end
+    if #presses == 0 then return nil end
+    local longest, previous = 0, math.max(presses[1].t, 0)
+    for i = 2, #presses do
+        local at = math.max(presses[i].t, 0)
         if at - previous > longest then longest = at - previous end
         previous = at
     end
@@ -122,25 +125,45 @@ local function LevelGap(f)
 end
 ns.LevelGap = LevelGap
 
+-- One fight's numbers, worked out the same way everywhere: the advice,
+-- the day's history, the report, the line after a fight and best fights.
+-- time and idle leave out the wait before a late first spell (over
+-- LATE_START seconds: you were hit while doing something else); damage
+-- per second is over the meter's own seconds, else the fight's.
+-- { tiny, noCast, late, time, idle, damage, damageTime, dps }
+function ns.FightNumbers(f)
+    local n = { tiny = Tiny(f), noCast = #(f.casts or {}) == 0, time = f.duration or 0, idle = f.idle or 0 }
+    if n.noCast then
+        n.time, n.idle = 0, 0
+    elseif f.firstCast and f.firstCast > LATE_START then
+        n.late = true
+        n.time = math.max(n.time - f.firstCast + GCD, 0)
+        n.idle = math.max(n.idle - (f.firstCast - GCD), 0)
+    end
+    local done = f.meter and f.meter.DamageDone
+    local seconds = (done and tonumber(done.duration) and done.duration > 0) and done.duration or f.duration
+    if done and tonumber(done.total) and seconds and seconds > 0 then
+        n.damage, n.damageTime, n.dps = done.total, seconds, done.total / seconds
+    end
+    return n
+end
+
 local function Totals(fights)
     local t = { fights = 0, all = #fights, time = 0, idle = 0, waiting = 0, waitFor = {}, deaths = 0, damage = 0, damageTime = 0,
         firstCast = 0, firstCount = 0, firsts = {}, noCast = 0, lateStarts = 0, errors = {}, errorFights = {}, fails = {}, avoidable = 0, taken = 0,
         avoidFrom = {}, bySpell = {}, healing = 0, gap = 0, gapCount = 0 }
     for _, f in ipairs(fights) do
         if f.died then t.deaths = t.deaths + 1; t.lastDeath = t.lastDeath or f end
-        if not Tiny(f) then
+        local n = ns.FightNumbers(f)
+        if not n.tiny then
             t.fights = t.fights + 1
-            if #(f.casts or {}) == 0 then
+            if n.noCast then
                 -- Nothing cast at all (hit while doing something else): not
                 -- a rotation to judge.
                 t.noCast = t.noCast + 1
             else
-                local time, idle = f.duration or 0, f.idle or 0
-                if f.firstCast and f.firstCast > LATE_START then
-                    t.lateStarts = t.lateStarts + 1
-                    time = math.max(time - f.firstCast + GCD, 0)
-                    idle = math.max(idle - (f.firstCast - GCD), 0)
-                end
+                local time, idle = n.time, n.idle
+                if n.late then t.lateStarts = t.lateStarts + 1 end
                 t.time = t.time + time
                 t.idle = t.idle + idle
                 if f.waiting and f.waiting > 0 then
@@ -164,10 +187,9 @@ local function Totals(fights)
         for spell, n in pairs(f.fails or {}) do t.fails[spell] = (t.fails[spell] or 0) + n end
         local meter = f.meter or {}
         local done = meter.DamageDone
-        local seconds = (done and tonumber(done.duration) and done.duration > 0) and done.duration or f.duration
-        if done and done.total and seconds and seconds > 0 and not Tiny(f) then
-            t.damage = t.damage + done.total
-            t.damageTime = t.damageTime + seconds
+        if n.dps and not n.tiny then
+            t.damage = t.damage + n.damage
+            t.damageTime = t.damageTime + n.damageTime
             for _, s in ipairs(done.spells or {}) do
                 if s.spell and s.total then t.bySpell[s.spell] = (t.bySpell[s.spell] or 0) + s.total end
             end
@@ -396,15 +418,14 @@ function ns.Analyze(period)
         end
         if all == 0 or mine / all < 0.8 then rotation = nil end
     end
-    local errorCount, notReady, notReadyFights, namedSpell = 0, 0, 0, false
+    local errorCount, notReady, namedSpell = 0, 0, false
     for _, pair in ipairs(Sorted(now.errors)) do
         local text, count = pair[1], pair[2]
         errorCount = errorCount + count
         local lower, plain, todo = text:lower(), text, "Check what the message means and press it at a better moment."
-        local ready = lower:find("not ready", 1, true) or lower:find("can't do that yet", 1, true)
+        local ready = ns.NotReadyText(text)
         if rotation and ready then
             notReady = notReady + count
-            notReadyFights = math.max(notReadyFights, now.errorFights[text] or 0)
         elseif count >= 3 and #out.findings < 12 then
             for _, rule in ipairs(ERRORS) do
                 if lower:find(rule[1], 1, true) then plain, todo = rule[2], rule[3]; break end
@@ -591,14 +612,14 @@ function ns.AfterFightLine(f)
         if all[index] ~= f and #others < 20 then others[#others + 1] = all[index] end
     end
     local average = Totals(others).dps
-    local done = f.meter and f.meter.DamageDone
-    local dps = done and done.total and f.duration and f.duration > 0 and done.total / f.duration
+    local n = ns.FightNumbers(f)
+    local dps = n.dps
     local parts = {}
     if dps then
         local change = average and average > 0 and Pct(dps - average, average)
         parts[#parts + 1] = Fmt(dps) .. " a second" .. (change and (change >= 0 and (", up " .. change .. "% on your average") or (", down " .. -change .. "% on your average")) or "")
     end
-    parts[#parts + 1] = "idle " .. Pct(f.idle or 0, f.duration or 0) .. "%"
+    parts[#parts + 1] = "idle " .. Pct(n.idle, n.time) .. "%"
     local failed = 0
     for _, count in pairs(f.errors or {}) do failed = failed + count end
     if failed > 0 then parts[#parts + 1] = failed .. " failed press" .. (failed == 1 and "" or "es") end

@@ -1,5 +1,25 @@
 # SecondOpinion
 
+## 0.8.4
+
+Under the hood, from a full engineering review:
+
+- **No freeze after long fights.** Waiting on cooldowns is now worked out from time ranges. A 20-minute, 400-cast fight takes about a millisecond instead of a quarter of a second, and the first login on 0.8.3 no longer recounts every saved fight slowly.
+- **Cooldowns are learned only from "not ready".** A press refused for range or mana no longer teaches SecondOpinion a cooldown. Each "not ready" message is now matched to the spell that was refused.
+- **Chain pulls keep their numbers.** If you pull again before the damage meter shows the last fight, SecondOpinion waits for the new fight to end instead of saving that fight without damage.
+- **Nothing stops after a fight if the meter can't be read.** The day's history, coaching and the window still update.
+- **One idle %, one damage per second.** The advice, the day's history, the report and the line after a fight all work them out the same way, so they no longer disagree. The line after a fight compared like with unlike before.
+- **Plan steps stay ticked.** A plan step's test is never trimmed to make room for newer ones.
+- **Only real talent changes are tested.** A new point from a level-up no longer starts a "Did it help?" test; moving or taking back points does. It's named "New talents: Retribution 15 (was ...)".
+- Smaller fixes:
+  - No snapshot in a fight.
+  - Opening the window reads your character once, not twice.
+  - The talent check runs once per report, not three times.
+  - A broken day entry can't stop the report, and each part of the report is protected on its own.
+  - The longest stall ignores auto shots.
+  - The week's notice can't show twice at New Year.
+  - `/so clear` also clears the tests and best fights measured from the cleared fights.
+
 ## 0.8.3
 
 - **Waiting on cooldowns isn't idle.** SecondOpinion learns each spell's cooldown from your own fights. When every cooldown spell you use is cooling down and you have no filler to press (a Retribution paladin at 15 with Judgement and Holy Strike, say), those seconds no longer count as idle. A fight's details show them separately, and a "Your pauses are mostly cooldowns" note explains them. Fights already saved are counted again when you log in, and "Did it help?" verdicts are judged again.

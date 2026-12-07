@@ -573,7 +573,6 @@ local function Choose(item)
         elseif not item.entry.auto then
             ns.TogglePlanItem(it)
         end
-        pcall(ns.TakeSnapshot)
         Refresh()
         return
     end
@@ -582,9 +581,11 @@ local function Choose(item)
     ShowDetails()
 end
 
-function Refresh()
+-- noSnap: the snapshot was just taken (the second pass when the window
+-- opens, which only settles the layout).
+function Refresh(noSnap)
     if not window then return end
-    local okSnap = pcall(ns.TakeSnapshot)
+    if not noSnap then pcall(ns.TakeSnapshot) end
     analysis = ns.Analyze(Period())
     local a = analysis
     local snap = ns.Char().snapshot or {}
@@ -893,7 +894,7 @@ function ns.ToggleWindow(show)
     if window:IsShown() and show == nil then window:Hide(); return end
     window:Show()
     Refresh()
-    C_Timer.After(0, function() if window:IsShown() then pcall(Refresh) end end)
+    C_Timer.After(0, function() if window:IsShown() then pcall(Refresh, true) end end)
 end
 
 function ns.ShowAsk()
