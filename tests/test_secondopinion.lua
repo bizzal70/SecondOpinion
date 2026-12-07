@@ -1182,8 +1182,7 @@ do
     check(ns.PlanMatch("item:3002") == nil, "under the goal's item level: no")
     check(ns.PlanMatch("item:3003") == nil, "worse for the spec: no")
     check(ns.PlanMatch("item:3004") == nil, "no stats known: no")
-    local soon = ns.PlanMatch("item:3005")
-    check(soon and soon.soon and table.concat(soon.lines, " "):find("Wear it at level 26", 1, true), "a couple of levels off: says when")
+    check(ns.PlanMatch("item:3005") == nil, "not wearable yet: never suggested")
     local copy = SecondOpinion_PlanMatch("item:3001")
     check(copy and copy[1] == match.lines[1] and copy ~= match.lines, "other addons get a copy of the reason")
     -- Quest rewards.
@@ -1214,4 +1213,13 @@ do
     C_Item, GetInventoryItemLink, C_Container = savedItem, savedLink, savedContainer
     char.pastedPlan, char.planFrom, char.snapshot = pastedWas, fromWas, snapWas
     ns.ForgetPlanMatches()
+end
+
+-- 0.10.2: never a step back for your path.
+do
+    local w = { str = 5, agi = 2, int = 1 }
+    check(ns.PlanGearFits({ ITEM_MOD_STRENGTH_SHORT = 1, ITEM_MOD_AGILITY_SHORT = 5 }, { ITEM_MOD_STRENGTH_SHORT = 3 }, w, { classID = 4, subclassID = 3, equipLoc = "INVTYPE_LEGS" }) == false,
+        "less of your main stat (Strength for Ret): never suggested")
+    check(ns.PlanGearFits({ ITEM_MOD_STRENGTH_SHORT = 4 }, { ITEM_MOD_STRENGTH_SHORT = 3 }, w, { classID = 4, subclassID = 3, equipLoc = "INVTYPE_LEGS" }) == true,
+        "more Strength: fine")
 end

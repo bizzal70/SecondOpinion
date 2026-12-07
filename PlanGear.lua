@@ -10,10 +10,10 @@ local addonName, ns = ...
 --   * other addons ask SecondOpinion_PlanMatch(link) (CraftingMate's
 --     recipes; AuctionMate's Upgrades use SecondOpinion_ActivePlan).
 -- An item meets a goal when it goes in that slot, reaches the item level,
--- you can wear it now or within a few levels, and it's better for your
--- spec (the stat priority in Wowhead's Forever guide) than what you wear.
+-- you can wear it now, it's better for your spec (the stat priority in
+-- Wowhead's Forever guide) than what you wear, and it's never a step back:
+-- no less of your main stat, no lighter armour than you wear there.
 
-local LOOK_AHEAD = 3
 local PLAN_SLOTS = { head = 1, neck = 2, shoulder = 3, back = 15, cloak = 15, chest = 5, wrist = 9, hands = 10,
     waist = 6, legs = 7, feet = 8, ring = 11, ring1 = 11, ring2 = 12, finger = 11, trinket = 13, trinket1 = 13,
     trinket2 = 14, mainhand = 16, weapon = 16, offhand = 17, shield = 17, ranged = 18 }
@@ -119,6 +119,42 @@ local function WornStats(equipLoc, weights)
     return worst or {}
 end
 
+-- Never a step back for your path, whatever the score says: no less of
+-- your main stat (Strength for Retribution) than you wear, and no lighter
+-- armour than you wear there (no leather for a paladin in mail).
+local MAIN_WORD = { str = "STRENGTH", agi = "AGILITY", int = "INTELLECT" }
+local NO_ARMOUR_TYPE = { INVTYPE_CLOAK = true, INVTYPE_NECK = true, INVTYPE_FINGER = true, INVTYPE_TRINKET = true,
+    INVTYPE_HOLDABLE = true, INVTYPE_SHIELD = true, INVTYPE_RELIC = true }
+local function Amount(stats, word)
+    local sum = 0
+    for key, value in pairs(stats or {}) do
+        if tostring(key):upper():find(word, 1, true) then sum = sum + (tonumber(value) or 0) end
+    end
+    return sum
+end
+local function ArmourType(classID, subclassID, equipLoc)
+    if classID ~= 4 or NO_ARMOUR_TYPE[equipLoc] then return nil end
+    local sub = tonumber(subclassID)
+    return sub and sub >= 1 and sub <= 4 and sub or nil   -- cloth 1, leather 2, mail 3, plate 4
+end
+local function Fits(stats, worn, weights, info, wornLink)
+    local main, top
+    for kind in pairs(MAIN_WORD) do
+        local weight = tonumber(weights[kind]) or 0
+        if weight > 0 and (not top or weight > top) then main, top = kind, weight end
+    end
+    if main and Amount(stats, MAIN_WORD[main]) < Amount(worn, MAIN_WORD[main]) then return false end
+    local mine = ArmourType(info.classID, info.subclassID, info.equipLoc)
+    local instant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+    if mine and type(wornLink) == "string" and instant then
+        local ok, _, _, _, wornLoc, _, wornClass, wornSub = pcall(instant, wornLink)
+        local theirs = ok and ArmourType(wornClass, wornSub, wornLoc)
+        if theirs and mine < theirs then return false end
+    end
+    return true
+end
+ns.PlanGearFits = Fits
+
 -- Whether `link` meets a gear goal of your plan: { goal, itemLevel, from,
 -- soon, gain, lines = a short reason } or nil. Kept until your gear,
 -- level or plan changes.
@@ -148,10 +184,11 @@ function ns.PlanMatch(link)
         local level = tonumber(UnitLevel("player")) or 1
         local stats = ns.ItemStatsOf(link)
         local key, weights = Weights()
-        if from and from <= level + LOOK_AHEAD and stats and next(stats) and weights then
+        if from and from <= level and stats and next(stats) and weights then
             local worn = WornStats(info.equipLoc, weights)
             local gain = ns.GearScore(stats, weights) - ns.GearScore(worn, weights)
-            if gain > 0 then
+            local places = ns.WORN_SLOTS[info.equipLoc]
+            if gain > 0 and Fits(stats, worn, weights, info, places and WornLink(places[1])) then
                 local spec = key:match("/(.+)$"):gsub("%-", " "):gsub("(%a)([%w]*)", function(a, b) return a:upper() .. b end)
                 local lines = { ("Meets your SecondOpinion plan: %s item level %d+ (you wear %s); this is %d."):format(
                     goal.word, goal.itemLevel, goal.worn and tostring(goal.worn) or "nothing", info.itemLevel) }

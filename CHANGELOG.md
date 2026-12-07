@@ -1,5 +1,10 @@
 # SecondOpinion
 
+## 0.10.2
+
+- **Only gear you can wear now.** Items for a few levels ahead are no longer pointed out.
+- **Never a step back for your path.** An item that lowers your main stat (Strength for a Retribution paladin), or is a lighter armour than you wear in that slot (leather for a paladin in mail), no longer counts as meeting your plan, however its other stats add up.
+
 ## 0.10.1
 
 - **You can see which plan is in use.** The plan heading now says where it came from: "Your plan (1 of 7 done, pasted 22:31)" or "from the plan file". A new paste is easy to spot even when the AI's plan is almost the same as the last one.
