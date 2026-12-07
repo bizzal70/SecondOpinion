@@ -1,5 +1,10 @@
 # SecondOpinion
 
+## 0.11.1
+
+- **Crafted upgrades follow the same rules:** no recipe that lowers your main stat (Strength boots with Spell Power instead, for a Retribution paladin) or is lighter armour than you wear (a cloth sash over mail).
+- The "Gear for sale" part of the report says when items were still loading, so you know to make it again for a fuller list.
+
 ## 0.11.0
 
 - **Your AI picks your gear.** With AuctionMate 1.7.0, the report you give your AI (Ask my AI) has a new part, "Gear for sale that meets their plan": for each open gear goal, the items for sale that fit (wearable now, right item level, better for your talent path, no step back in main stat or armour), with what each changes, its usual price, and your money. Your AI chooses the best for you and writes its picks on the gear step (`pick=12345, 67890`).

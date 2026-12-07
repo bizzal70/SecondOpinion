@@ -348,6 +348,9 @@ function ns.ShopPart()
     if GetMoney then Add("- They have " .. Money(GetMoney()) .. " to spend.") end
     Add("- Only items they can wear now, that reach the goal's item level, score better for their talent path than what they wear, and don't lower their main stat or armour type. Prices are what each usually sells for on their realm" ..
         (choices.when and (" (AuctionMate's look at " .. choices.when .. ")") or "") .. ".")
+    if (tonumber(choices.waiting) or 0) > 0 then
+        Add(("- %d items were still loading from the game when this was made, so this list may be short: making the report again in a minute may list more."):format(choices.waiting))
+    end
     Add("- Choose the best 1-3 per goal for their path and money (look items up on Wowhead's WoW Forever pages if unsure), and put their item numbers on that gear step: `pick=12345, 67890`. The game shows your picks first.")
     for _, goal in ipairs(choices.goals or {}) do
         local last = type(goal.picks) == "table" and #goal.picks > 0 and ("; last picks: " .. table.concat(goal.picks, ", ")) or ""

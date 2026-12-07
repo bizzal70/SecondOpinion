@@ -806,6 +806,11 @@ function ns.CraftedUpgrades(level, class, specKey)
                         local gain = score - (wornScore or 0)
                         -- Anything with stats beats an empty slot.
                         local better = wornName == nil and score > 0 or (gain > 0.5 and score > (wornScore or 0) * 1.05)
+                        -- Never a step back: no less of your main stat, no lighter armour (PlanGear.lua).
+                        if better and ns.PlanGearFits and not ns.PlanGearFits(new, worn or {}, weights,
+                            { classID = classID, subclassID = sub, equipLoc = equipLoc }, GetInventoryItemLink("player", slots[1])) then
+                            better = false
+                        end
                         if better and wornName ~= name then
                             local reagents = {}
                             for _, r in ipairs(type(entry.recipe.reagents) == "table" and entry.recipe.reagents or {}) do
