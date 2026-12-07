@@ -1134,3 +1134,81 @@ do
     for _ = 1, 10 do c.left.Step(1) end
     check(c.left.start == 0, "and back up to the top")
 end
+
+-- Plan gear (0.10.0): does an item meet a gear goal of the plan? For
+-- tooltips, quest rewards, loot, and other addons (CraftingMate).
+do
+    local savedItem, savedLink, savedContainer = C_Item, GetInventoryItemLink, C_Container
+    local INFO2 = {
+        ["item:3001"] = { "Ironforge Maul", 25, 18, "INVTYPE_2HWEAPON", 2, 5 },
+        ["item:3002"] = { "Low Maul", 20, 15, "INVTYPE_2HWEAPON", 2, 5 },
+        ["item:3003"] = { "Int Staff", 30, 15, "INVTYPE_2HWEAPON", 2, 10 },
+        ["item:3004"] = { "Clay Ring", 20, 17, "INVTYPE_FINGER", 4, 0 },
+        ["item:3005"] = { "Big Maul", 35, 26, "INVTYPE_2HWEAPON", 2, 5 },
+        ["worn:sword"] = { "Old Sword", 19, 10, "INVTYPE_2HWEAPON", 2, 8 },
+    }
+    local S = {
+        ["item:3001"] = { ITEM_MOD_STRENGTH_SHORT = 9, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 15 },
+        ["item:3002"] = { ITEM_MOD_STRENGTH_SHORT = 9, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 15 },
+        ["item:3003"] = { ITEM_MOD_INTELLECT_SHORT = 20 },
+        ["item:3004"] = {},
+        ["item:3005"] = { ITEM_MOD_STRENGTH_SHORT = 20, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 20 },
+        ["worn:sword"] = { ITEM_MOD_STRENGTH_SHORT = 2, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10 },
+    }
+    C_Item = {
+        GetItemInfo = function(link)
+            local i = INFO2[link]
+            if i then return i[1], link, 2, i[2], i[3], "", "", 1, i[4], 0, 0, i[5], i[6] end
+        end,
+        GetItemStats = function(link) return S[link] end,
+    }
+    local worn16 = "worn:sword"
+    GetInventoryItemLink = function(_, slot) if slot == 16 then return worn16 end end
+    local char = ns.Char()
+    local pastedWas, fromWas, snapWas = char.pastedPlan, char.planFrom, char.snapshot
+    char.pastedPlan, char.planFrom = nil, nil
+    char.snapshot = { trees = { Retribution = 5 }, level = 24 }
+    SecondOpinionPlan = { [ns.FolderName()] = { by = "Claude", written = "2026-12-06", items = {
+        { text = "Better weapon", why = "Auto-attack is most of your damage", slot = "Main hand", itemLevel = 22 },
+        { text = "Wear a ring", slot = "Ring 1", itemLevel = 15 } } } }
+    ns.ForgetPlanMatches()
+    local match = ns.PlanMatch("item:3001")
+    check(match and match.lines[1] == "Meets your SecondOpinion plan: Main hand item level 22+ (you wear 19); this is 25."
+        and match.lines[2]:find("^For Retribution: %+") and match.lines[#match.lines] == "Plan: Auto-attack is most of your damage",
+        "an item that meets a goal says why, briefly: " .. table.concat(match and match.lines or {}, " / "))
+    check(ns.PlanMatch("item:3002") == nil, "under the goal's item level: no")
+    check(ns.PlanMatch("item:3003") == nil, "worse for the spec: no")
+    check(ns.PlanMatch("item:3004") == nil, "no stats known: no")
+    local soon = ns.PlanMatch("item:3005")
+    check(soon and soon.soon and table.concat(soon.lines, " "):find("Wear it at level 26", 1, true), "a couple of levels off: says when")
+    local copy = SecondOpinion_PlanMatch("item:3001")
+    check(copy and copy[1] == match.lines[1] and copy ~= match.lines, "other addons get a copy of the reason")
+    -- Quest rewards.
+    GetNumQuestChoices = function() return 2 end
+    GetNumQuestRewards = function() return 0 end
+    GetQuestItemLink = function(_, i) return i == 1 and "item:3002" or "item:3001" end
+    local printed = #PRINTED
+    Fire("QUEST_COMPLETE")
+    check(table.concat(PRINTED, " ", printed + 1):find("Quest reward item:3001 meets your plan's Main hand goal (choose it).", 1, true),
+        "a quest's reward that meets the plan is named: " .. table.concat(PRINTED, " ", printed + 1))
+    -- Loot in your bags, named once.
+    C_Container = { GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end,
+        GetContainerItemLink = function(_, slot) return slot == 1 and "item:3003" or "item:3001" end }
+    printed = #PRINTED
+    Fire("BAG_UPDATE_DELAYED")
+    RunAfters()
+    check(table.concat(PRINTED, " ", printed + 1):find("item:3001 in your bags meets your plan's Main hand goal: equip it.", 1, true),
+        "new gear in your bags that meets the plan is named")
+    printed = #PRINTED
+    Fire("BAG_UPDATE_DELAYED")
+    RunAfters()
+    check(#PRINTED == printed, "once")
+    -- Wearing it meets the goal: nothing else is wanted for that slot.
+    worn16 = "item:3001"
+    Fire("PLAYER_EQUIPMENT_CHANGED")
+    check(ns.PlanMatch("item:3005") == nil, "a goal you meet asks for nothing more")
+    SecondOpinionPlan, GetNumQuestChoices, GetNumQuestRewards, GetQuestItemLink = nil, nil, nil, nil
+    C_Item, GetInventoryItemLink, C_Container = savedItem, savedLink, savedContainer
+    char.pastedPlan, char.planFrom, char.snapshot = pastedWas, fromWas, snapWas
+    ns.ForgetPlanMatches()
+end

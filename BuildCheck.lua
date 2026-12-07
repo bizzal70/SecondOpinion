@@ -929,3 +929,6 @@ function ns.CraftedPart(snap, check, Add)
     end
     return lines
 end
+
+-- Shared with PlanGear.lua (does an item meet the plan's gear goals).
+ns.ChangeText, ns.WORN_SLOTS, ns.ItemStatsOf = ChangeText, WORN_SLOTS, Stats

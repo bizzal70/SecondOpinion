@@ -1,5 +1,12 @@
 # SecondOpinion
 
+## 0.10.0
+
+- **Gear that meets your plan is pointed out wherever you meet it.** Any item tooltip (bags, loot, quest rewards, vendors, links in chat) gets blue lines when the item meets one of your plan's gear goals: which goal, what you wear now, what it adds for your talent path, and from which level you can wear it.
+- **Quest rewards:** when a quest offers or hands in a reward that meets your plan, chat says which one to choose.
+- **Loot:** a new item in your bags that meets your plan gets one chat line telling you to equip it (once per item).
+- Only for the character you're on, and only its active plan. AuctionMate and CraftingMate use the same check.
+
 ## 0.9.4
 
 - **Your plan's gear goals reach the auction house.** AuctionMate 1.6.2's Upgrades tab and its Plan marks follow the gear steps ("Main hand, item level 22") of the plan SecondOpinion shows for the character you're on, pasted or from the plan file.
