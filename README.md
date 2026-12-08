@@ -71,7 +71,7 @@ Only gear you can wear now and that is better for your talents counts. It's neve
 
 ## What's in the window
 
-- **Your plan**: the steps your AI wrote. These tick themselves off: taking a talent, putting a spell on a bar, wearing better gear in a slot, reaching a level, making a macro (one press makes it for you). Steps the game can't see, you tick yourself.
+- **Your plan**: the steps your AI wrote. These tick themselves off: taking a talent, putting a spell on a bar, wearing better gear in a slot, reaching a level, making a macro (one press makes it for you). Steps the game can't see (habits) are watched for 15 fights and ticked with what changed. You never tick a step yourself.
 - **Results**: your AI's read (how you're doing, what to change first, what changed since last time, what to try next) beside **SecondOpinion measured**: your plan's progress, the "did it help?" answers and two small charts of your last 30 days. It opens by itself after a reload or login when there's something new, and the button says **Results (new)**.
 - **Fix first, Worth doing, Going well**: SecondOpinion's own findings. Under each one is its evidence in a few words; choose it to see what was seen, with numbers, and what to do.
 - **Your fights**: a timeline of your casts (red means you could have pressed something but didn't), damage by spell, the last hits before a death, and your best fight against the same enemy.
@@ -185,7 +185,7 @@ SecondOpinionPlan["First-Last"] = {
 }
 ```
 
-The checks: `talent` with `rank`, `spell` (on a bar or in a macro on a bar), `macro` with `body` (name up to 16 letters, body up to 255), `slot` with `itemLevel`, `level`, and `experiment` (compares the 15 fights after it with the 20 before). Items with none of these are ticked by hand. `read` is optional. If the file has a mistake, the Results page says so and names the line.
+The checks: `talent` with `rank`, `spell` (on a bar or in a macro on a bar), `macro` with `body` (name up to 16 letters, body up to 255), `slot` with `itemLevel`, `level`, and `experiment` (compares the 15 fights after it with the 20 before). Items with none of these are watched for 15 fights, then ticked by SecondOpinion. `read` is optional. If the file has a mistake, the Results page says so and names the line.
 
 </details>
 
