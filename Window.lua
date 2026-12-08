@@ -504,10 +504,11 @@ local function InfoFor(item)
     elseif item.kind == "plan" then
         local it = item.entry.item
         local how
-        if item.entry.done then how = "Done."
-        elseif it.macro and it.body then how = "The macro:\n" .. it.body .. "\n\nPress again (A on a controller) to make it as a character macro, then put it on a bar."
-        elseif item.entry.auto then how = "SecondOpinion ticks this by itself when it sees it done."
-        else how = "Press again (A on a controller) to tick it when it's done." end
+        if item.entry.done and item.entry.verdict then how = "Done: SecondOpinion watched 15 fights. " .. item.entry.verdict
+        elseif item.entry.done then how = "Done: SecondOpinion saw it in the game."
+        elseif it.macro and it.body then how = "The macro:\n" .. it.body .. "\n\nPress again (A on a controller) to make it as a character macro, then put it on a bar. SecondOpinion ticks it when the macro is there."
+        elseif item.entry.watch then how = ("Play the next fights this way. SecondOpinion watches 15 fights (%d so far), compares them with the ones before, and ticks this itself."):format(item.entry.watch)
+        else how = "SecondOpinion ticks this by itself when it sees it done in the game." end
         return { title = it.text, sub = "Your plan" .. (item.plan.by and (" · from " .. tostring(item.plan.by)) or ""),
             saw = it.why, sawHead = "Why", todo = how, todoHead = "How", colour = item.entry.done and L.GREEN or nil }
     elseif item.kind == "start" then
@@ -538,7 +539,7 @@ local function Fill(row, item)
         row.name:SetText(entry.item.text)
         if entry.done then row.name:SetTextColor(L.GREEN[1], L.GREEN[2], L.GREEN[3]) else row.name:SetTextColor(1, 1, 1) end
         row.desc:SetText(entry.done and "done" or (entry.item.macro and entry.item.body) and "press again to make the macro"
-            or entry.auto and "ticks itself" or "press again to tick")
+            or entry.watch and ("watching: %d of %d fights"):format(entry.watch, ns.EXPERIMENT_FIGHTS) or "ticks itself")
         row.status:SetText("")
     elseif item.kind == "finding" then
         local f = item.finding
@@ -576,20 +577,18 @@ end
 local Refresh
 local function Choose(item)
     -- A plan item pressed a second time: tick it, or make its macro.
-    if item and item.kind == "plan" and chosen and chosen.key == item.key and (not item.entry.done or not item.entry.auto) then
+    -- Only SecondOpinion ticks a step; the player never does.
+    if item and item.kind == "plan" and chosen and chosen.key == item.key and not item.entry.done then
         local it = item.entry.item
-        if item.entry.auto and not (it.macro and it.body) then
-            L.SetNotice(window, "SecondOpinion ticks this one itself when it sees it done.", nil, nil, false)
-            if C_Timer then C_Timer.After(5, function() if window:IsShown() then L.SetNotice(window, nil) end end) end
-        elseif it.macro and it.body and not item.entry.done then
+        if it.macro and it.body then
             local ok, why = ns.MakePlanMacro(it)
             L.SetNotice(window, ok and ("Made the macro " .. it.macro .. ": open your macros (/macro) to put it on a bar.") or ("Couldn't make it: " .. tostring(why)), nil, nil, false)
-            if C_Timer then C_Timer.After(5, function() if window:IsShown() then L.SetNotice(window, nil) end end) end
-        elseif not item.entry.auto then
-            ns.TogglePlanItem(it)
-            L.SetNotice(window, (item.entry.done and "Unticked: " or "Ticked: ") .. it.text .. (item.entry.done and "" or " (press again to untick)"), nil, nil, false)
-            if C_Timer then C_Timer.After(5, function() if window:IsShown() then L.SetNotice(window, nil) end end) end
+        elseif item.entry.watch then
+            L.SetNotice(window, ("SecondOpinion ticks this itself after 15 fights played this way (%d so far)."):format(item.entry.watch), nil, nil, false)
+        else
+            L.SetNotice(window, "SecondOpinion ticks this itself when it sees it done in the game.", nil, nil, false)
         end
+        if C_Timer then C_Timer.After(5, function() if window:IsShown() then L.SetNotice(window, nil) end end) end
         Refresh()
         return
     end

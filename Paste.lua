@@ -58,7 +58,7 @@ local function ReadCheck(item, text, problems)
             local key, value = pair:match("^([%a]+)%s*=%s*(.*)$")
             local kind = key and CHECKS[key:lower()]
             if not kind then
-                problems[#problems + 1] = ("A step's check \"%s\" isn't one SecondOpinion knows, so you tick that step yourself."):format(pair)
+                problems[#problems + 1] = ("A step's check \"%s\" isn't one SecondOpinion knows, so it watches that step for 15 fights instead."):format(pair)
             else
                 local field = CHECK_KEYS[key:lower()] or key:lower()
                 if kind == "number" then

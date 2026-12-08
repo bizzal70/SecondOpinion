@@ -682,8 +682,15 @@ do
     } } }
     local state = ns.PlanState()
     check(state and #state.items == 5 and state.done == 1, "the plan is read and talents it asks for tick themselves (" .. tostring(state and state.done) .. ")")
-    ns.TogglePlanItem(SecondOpinionPlan[ns.FolderName()].items[4])
-    check(ns.PlanState().done == 2, "a plan item can be ticked by hand")
+    check(ns.TogglePlanItem == nil, "the player can't tick a plan step by hand")
+    local watched
+    for _, entry in ipairs(state.items) do if entry.item.text == "Read the dungeon guide" then watched = entry end end
+    check(watched and watched.watch == 0 and not watched.done, "a step with no check is watched by SecondOpinion instead")
+    local watchExp
+    for _, e in ipairs(char.experiments or {}) do if e.label == "Read the dungeon guide" then watchExp = e end end
+    check(watchExp and watchExp.kind == "plan", "watching it starts an experiment named after the step")
+    watchExp.verdict = "It helped."
+    check(ns.PlanState().done == 2, "and its verdict after 15 fights ticks it")
     check(ns.MakePlanMacro(SecondOpinionPlan[ns.FolderName()].items[3]), "a plan macro can be made in one press")
     pcall(ns.TakeSnapshot)
     check(ns.PlanState().done == 3, "and then it ticks itself")
@@ -892,7 +899,7 @@ do
     ns.NoteTalents("Retribution 21")
     check(#char.experiments == before, "a new point from a level-up starts no test")
     ns.NoteTalents("Holy 5, Retribution 16")
-    check(#char.experiments == before + 1 and char.experiments[#char.experiments].label:find("New talents", 1, true), "moving points does: " .. tostring(char.experiments[#char.experiments].label))
+    check(#char.experiments == math.min(before + 1, 10) and char.experiments[#char.experiments].label:find("New talents", 1, true), "moving points does: " .. tostring(char.experiments[#char.experiments].label))
 
     -- A plan step's test survives ten newer ones.
     local planTest = ns.StartExperiment("Plan step test", "plan", true)

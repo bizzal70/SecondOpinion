@@ -24,7 +24,8 @@ local function Round(x) return math.floor((x or 0) + 0.5) end
 
 -- A plan: { written, by, summary, read = {...}, items = { ... } }. Each
 -- item: { text, why, and one of: talent+rank, spell, macro (+body), slot
--- (+itemLevel), level, experiment }. Without any, it's ticked by hand.
+-- (+itemLevel), level, experiment }. Without any, SecondOpinion watches
+-- the step as an experiment named after it: the player never ticks a step.
 -- It comes one of two ways:
 --   pasted   the AI's SO-PLAN block, pasted in game (Paste.lua), kept in
 --            SecondOpinionChar.pastedPlan
@@ -172,10 +173,19 @@ local function Wears(snap, slot, itemLevel)
     return false
 end
 
--- Whether a plan item is done, and whether the game can tell by itself.
+-- The experiment a step is judged by: its own, or (a step with no check
+-- the game can see, like a habit) one named after the step, so the 15
+-- fights after it confirm it. Nil for a step with a check.
+function ns.PlanWatch(item)
+    if item.experiment then return item.experiment end
+    if item.talent or item.spell or item.macro or item.slot or item.level then return nil end
+    return item.text
+end
+
+-- Whether a plan item is done, and whether the game can tell by itself
+-- (always: only SecondOpinion ticks a step).
 function ns.PlanItemDone(item, snap, places)
     local char = ns.Char()
-    char.planDone = char.planDone or {}
     if item.talent then return KnowsTalent(snap, item.talent, item.rank), true end
     if item.spell then
         local onBar = places.pressed[item.spell] or places.viaMacro[item.spell]
@@ -184,11 +194,9 @@ function ns.PlanItemDone(item, snap, places)
     if item.macro then return HasMacro(snap, item.macro), true end
     if item.slot then return Wears(snap, item.slot, item.itemLevel), true end
     if item.level then return (tonumber(snap.level) or 0) >= item.level, true end
-    if item.experiment then
-        for _, e in ipairs(char.experiments or {}) do if e.label == item.experiment then return e.verdict ~= nil, true end end
-        return false, true
-    end
-    return char.planDone[item.text] and true or false, false
+    local label = ns.PlanWatch(item)
+    for _, e in ipairs(char.experiments or {}) do if e.label == label then return e.verdict ~= nil, true end end
+    return false, true
 end
 
 -- The plan's items with done/auto, and how many are done.
@@ -207,17 +215,22 @@ function ns.PlanState()
         end
     end
     -- An experiment in the plan starts by itself the first time it's seen.
+    -- A watched step (no check) does too. Its count shows on the row.
+    local counts
     for _, entry in ipairs(items) do
-        if entry.item.experiment and not entry.done then ns.StartExperiment(entry.item.experiment, "plan", true) end
+        local label = ns.PlanWatch(entry.item)
+        if label then
+            if not entry.done then ns.StartExperiment(label, "plan", true) end
+            counts = counts or {}
+            if not next(counts) then
+                for _, x in ipairs(ns.Experiments()) do counts[x.e.label] = x end
+            end
+            local x = counts[label]
+            entry.watch = x and x.count or 0
+            entry.verdict = x and x.e.verdict
+        end
     end
     return { plan = plan, items = items, done = done }
-end
-
--- Ticking a hand-ticked item (or unticking it).
-function ns.TogglePlanItem(item)
-    local char = ns.Char()
-    char.planDone = char.planDone or {}
-    char.planDone[item.text] = not char.planDone[item.text] or nil
 end
 
 -- A plan macro that doesn't exist yet: made as a character macro.
@@ -675,7 +688,7 @@ Checks the game can tick by itself (use the exact names in this report):
 - `slot=Shoulder; itemLevel=15` (slots: Head, Neck, Shoulder, Back, Chest, Wrist, Hands, Waist, Legs, Feet, Ring 1, Ring 2, Trinket 1, Trinket 2, Main hand, Off hand, Ranged)
 - `slot=Main hand; itemLevel=22; pick=12345, 67890` (a gear step with your picks: the item numbers from "Gear for sale that meets their plan", best first, up to 5. Choose for their path, their main stat and armour type, and their money. The game marks your picks first at the auction house and on item tooltips)
 - `experiment=short label` (compares the 15 fights after it with the 20 before)
-Leave the check out for a step the player ticks by hand.
+Leave the check out for a habit (how to play): SecondOpinion then watches the 15 fights after it and ticks the step itself with what changed. The player can't tick steps.
 
 If you can write files on this computer, you may also write the plan as a small addon the game loads: the folder `World of Warcraft\_forever_\Interface\AddOns\SecondOpinionPlan\` with `SecondOpinionPlan.toc` (the lines `## Interface: {INTERFACE}`, `## Title: SecondOpinion Plan`, `## Dependencies: SecondOpinion`, `Plan.lua`) and `Plan.lua`: `SecondOpinionPlan = SecondOpinionPlan or {}` then `SecondOpinionPlan["{CHAR}"] = { written = "YYYY-MM-DD", by = "...", summary = "...", read = { verdict = "...", top = { { text = "...", why = "..." } }, since = "...", good = "...", next = "..." }, items = { { text = "...", why = "...", talent = "Name", rank = 2 }, ... } }` (the same fields as the block). Keep other characters' plans in the file. A new plan file needs one restart of the game; after that, a /reload.
 ]]

@@ -1,5 +1,10 @@
 # SecondOpinion
 
+## 0.12.0
+
+- **Only SecondOpinion ticks your plan.** You can no longer tick a step yourself: each one turns green only when the game shows it done.
+- **Habit steps are watched.** A step the game can't see directly (like "drink before a pull") is watched for the next 15 fights, compared with the fights before, and ticked with what changed. Its row says "watching: 3 of 15 fights".
+
 ## 0.11.1
 
 - **Crafted upgrades follow the same rules:** no recipe that lowers your main stat (Strength boots with Spell Power instead, for a Retribution paladin) or is lighter armour than you wear (a cloth sash over mail).
