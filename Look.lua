@@ -385,15 +385,17 @@ end
 -- Places the list and details between the counts and the buttons, and fits
 -- the window to the screen: on a short screen (a handheld, a big interface
 -- scale) the list gets shorter and scrolls; only if even that is not
--- enough is the whole window scaled down.
+-- enough is the whole window scaled down. window.wantScale (the "Bigger
+-- window" setting) is the size to aim for; the screen can still cap it.
 function L.Layout(window, wantBody)
+    local want = type(window.wantScale) == "number" and window.wantScale or 1
     local top = L.HEAD + L.STATS + (window.notice:IsShown() and 34 or 0)
     local screenWidth, screenHeight
     local ok, w, h = pcall(function() return UIParent:GetWidth(), UIParent:GetHeight() end)
     if ok and type(w) == "number" and w > 0 and type(h) == "number" and h > 0 then screenWidth, screenHeight = w, h end
     local body = wantBody or 380
     if screenHeight then
-        local room = screenHeight * 0.9 - top - L.FOOT - L.GAP
+        local room = screenHeight * 0.9 / want - top - L.FOOT - L.GAP
         body = math.max(200, math.min(body, room))
     end
     local height = math.floor(top + body + L.GAP + L.FOOT + 0.5)
@@ -403,9 +405,9 @@ function L.Layout(window, wantBody)
     window.body:SetPoint("TOPRIGHT", -L.PAD, -top)
     window.body:SetHeight(body)
     window.bodyHeight = body
-    local scale = 1
+    local scale = want
     if screenWidth then
-        scale = math.min(1, screenWidth * 0.96 / L.WIDTH, screenHeight * 0.94 / height)
+        scale = math.min(want, screenWidth * 0.96 / L.WIDTH, screenHeight * 0.94 / height)
     end
     window:SetScale(scale)
     return L.WIDTH, height, scale, body

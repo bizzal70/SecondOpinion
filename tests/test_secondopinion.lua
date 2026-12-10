@@ -1251,3 +1251,19 @@ do
     check(ns.PlanGearFits({ ITEM_MOD_STRENGTH_SHORT = 4 }, { ITEM_MOD_STRENGTH_SHORT = 3 }, w, { classID = 4, subclassID = 3, equipLoc = "INVTYPE_LEGS" }) == true,
         "more Strength: fine")
 end
+
+-- 0.12.1: "Bigger window" survives a refresh, and the screen still caps it.
+do
+    local L = ns.Look
+    if L and L.Layout then
+        local w = { notice = { IsShown = function() return false end },
+            body = { ClearAllPoints = function() end, SetPoint = function() end, SetHeight = function() end },
+            SetHeight = function() end, SetScale = function(self, s) self.scale = s end }
+        w.wantScale = 1.2
+        L.Layout(w, 420)
+        check(w.scale and w.scale > 1, "the bigger window stays bigger after a layout: " .. tostring(w.scale))
+        w.wantScale = nil
+        L.Layout(w, 420)
+        check(w.scale and w.scale <= 1, "and normal size without it")
+    end
+end

@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.12.1
+
+- **Bigger window stays bigger.** Ticking it made the window grow, but the next refresh (after a fight, or opening it again) shrank it back while the box stayed ticked. It now keeps its size, and still shrinks only when your screen is too small for it.
+
 ## 0.12.0
 
 - **Only SecondOpinion ticks your plan.** You can no longer tick a step yourself: each one turns green only when the game shows it done.

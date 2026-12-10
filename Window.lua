@@ -971,7 +971,9 @@ local function BuildOptions()
     Add("big", L.Tick(options, "Bigger window", "Everything a size up: easier to read on a handheld.", function()
         SecondOpinionDB.big = not SecondOpinionDB.big
         ticks.big:SetTicked(SecondOpinionDB.big)
-        window:SetScale(SecondOpinionDB.big and 1.2 or 1)
+        -- Through the layout, so the next refresh keeps it (0.12.1).
+        window.wantScale = SecondOpinionDB.big and 1.2 or 1
+        L.Layout(window, 420)
     end))
     options:SetScript("OnShow", function()
         ticks.button:SetTicked(SecondOpinionDB.minimapButton ~= false)
@@ -989,7 +991,7 @@ local function Create()
     window = L.Window({ name = addonName .. "Window", title = "SecondOpinion", icon = ns.ICON, accent = ACCENT, db = SecondOpinionDB })
     window:SetScript("OnHide", HidePages)
     if ns.CloseWithPadB then ns.CloseWithPadB(window, addonName .. "Window") end
-    if SecondOpinionDB.big then window:SetScale(1.2) end
+    window.wantScale = SecondOpinionDB.big and 1.2 or 1
     -- B (and Escape's close handler) leaves a page over the window first.
     window.padBack = function()
         if pasteCover and pasteCover:IsShown() then pasteCover:Hide(); return true end
