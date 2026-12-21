@@ -176,14 +176,21 @@ function Pad.Work(button, root)
     for _, box in ipairs(boxes) do if box.frame == button then from = box end end
     from = from or Pad.Box(button)
     if not from then return end
-    if not from.cover then
-        -- On a cover, stay on it; elsewhere, keep off covers.
-        local open = {}
-        for _, box in ipairs(boxes) do if not box.cover then open[#open + 1] = box end end
-        boxes = open
-    else
+    -- A cover (a page laid over the window) can be gone into from the rest
+    -- of the window: what it hides is already left out, and the top bar
+    -- above it stays reachable. On a cover, its own buttons come first; the
+    -- cursor steps out to the rest of the window only where the cover has
+    -- nothing more that way (Up from its top row reaches the title bar's
+    -- Options and close), so it is never trapped on it. As AuctionMate's
+    -- Pad.lua does for its Buy filters.
+    local outside
+    if from.cover then
         local mine = {}
-        for _, box in ipairs(boxes) do if box.cover and box.cover.frame == from.cover.frame then mine[#mine + 1] = box end end
+        outside = {}
+        for _, box in ipairs(boxes) do
+            if box.cover and box.cover.frame == from.cover.frame then mine[#mine + 1] = box
+            elseif not box.cover then outside[#outside + 1] = box end
+        end
         boxes = mine
     end
     for _, way in ipairs(WAYS) do
@@ -193,7 +200,7 @@ function Pad.Work(button, root)
         if not to and cameBack and cameBack.button == button and cameBack.way == way and cameBack.to:IsVisible() then to = cameBack.to end
         if not to and button.padList and (way == "UP" or way == "DOWN") then to = NextRow(button, way == "UP" and -1 or 1) end
         if not to then
-            local best = Pad.Best(from, boxes, way)
+            local best = Pad.Best(from, boxes, way) or (outside and Pad.Best(from, outside, way))
             to = best and best.frame
         end
         Set(button, way, to)
@@ -287,7 +294,26 @@ local function TidyLater()
     if C_Timer and C_Timer.After then C_Timer.After(0.2, function() pcall(Pad.PointerLeftOver) end) end
 end
 
+-- True while the game still counts this window as open on the controller.
+local function Held(manager, window)
+    if not (manager and type(manager.shownFrames) == "table") then return false end
+    for _, frame in ipairs(manager.shownFrames) do if frame == window then return true end end
+    return false
+end
+
 local windows, late = {}, nil
+
+-- A window closed by touch or mouse: the game ignores FrameHidden while the
+-- controller is put down, but keeps its list of windows. Back on the
+-- controller, the closed window still had A, B, X and Y (seen 21 Dec 2026).
+-- So any window no longer on screen is let go again here.
+local function LetGo()
+    local manager = Manager()
+    for frame, info in pairs(windows) do
+        if not frame:IsShown() and Held(manager, frame) then pcall(info.detach, true) end
+    end
+end
+
 function Pad.Window(window)
     if not window or windows[window] then return end
     windows[window] = { on = false }
@@ -298,8 +324,8 @@ function Pad.Window(window)
         if not (manager and manager.FrameShown and manager.FrameHidden) then return end
         state.on = pcall(manager.FrameShown, manager, window)
     end
-    local function Detach()
-        if not state.on then return end
+    local function Detach(held)
+        if not state.on and not held then return end
         if Fighting() then state.stale = true; return end   -- let go once the fight is over
         local manager = Manager()
         if manager then pcall(manager.FrameHidden, manager, window) end
@@ -307,6 +333,8 @@ function Pad.Window(window)
         TidyLater()
     end
     state.attach, state.detach = Attach, Detach
+    -- The game's own B/close: a page over the window is shut first when the
+    -- window says so (window.padBack, as in PadClose.lua).
     window.SmartNavigationCloseHandler = function()
         if window.padBack and window.padBack() then return true end
         window:Hide(); return true
@@ -314,7 +342,7 @@ function Pad.Window(window)
     window:HookScript("OnShow", function()
         if C_Timer and C_Timer.After then C_Timer.After(0, function() pcall(Attach) end) else pcall(Attach) end
     end)
-    window:HookScript("OnHide", function() pcall(Detach) end)
+    window:HookScript("OnHide", function() pcall(Detach, Held(Manager(), window)) end)
     Pad.Follow(window)
     -- What is on the window changes (rows fill in, tabs switch): let the
     -- game's cursor see it again now and then.
@@ -334,17 +362,21 @@ function Pad.Window(window)
         pcall(late.RegisterEvent, late, "GAME_PAD_ACTIVE_CHANGED")
         late:SetScript("OnEvent", function(_, event, active)
             if event == "GAME_PAD_ACTIVE_CHANGED" then
-                -- The keyboard or mouse took over: the game forgot the
-                -- windows. Back on the controller, hand them over again.
+                -- Back on the controller: let go of windows closed in the
+                -- meantime, and hand over the ones still open.
                 for _, info in pairs(windows) do info.on = false end
-                if not (active and C_Timer and C_Timer.After) then return end
+                if not active then return end
+                pcall(LetGo)
+                if not (C_Timer and C_Timer.After) then return end
                 C_Timer.After(0.3, function()
+                    pcall(LetGo)
                     for frame, info in pairs(windows) do
                         if frame:IsShown() then pcall(info.attach) end
                     end
                 end)
                 return
             end
+            pcall(LetGo)   -- the end of a fight
             for frame, info in pairs(windows) do
                 if info.stale and not frame:IsShown() then pcall(info.detach)
                 elseif frame:IsShown() then pcall(info.attach) end

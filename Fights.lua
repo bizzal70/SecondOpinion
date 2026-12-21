@@ -275,6 +275,32 @@ local function NoteHealth()
     end
 end
 
+-- How hard you hit, from gear and buffs: attack power, ranged attack power
+-- and spell power. Read at the pull, or the last reading out of combat when
+-- the game hides it by then. A new table each time: each fight keeps its own.
+local lastPower
+local function ReadPower()
+    local function Get(name, fn)
+        local value = ns.Plain(ns.Read("power: " .. name, fn))
+        if type(value) == "number" then return value end
+        return lastPower and lastPower[name]
+    end
+    local power = {
+        attack = Get("attack", function() local base, plus, minus = UnitAttackPower("player"); return base + plus + minus end),
+        ranged = Get("ranged", function() local base, plus, minus = UnitRangedAttackPower("player"); return base + plus + minus end),
+        spell = Get("spell", function()
+            local best = 0
+            for school = 2, 7 do best = math.max(best, GetSpellBonusDamage(school) or 0) end
+            return best
+        end),
+    }
+    return next(power) and power or nil
+end
+local function NotePower()
+    if InCombatLockdown and InCombatLockdown() then return end
+    lastPower = ReadPower()
+end
+
 local function Start()
     local t = Now()
     fight = {
@@ -291,6 +317,7 @@ local function Start()
     recent = {}
     NoteTarget()
     NoteHealth()
+    fight.power = ReadPower()
 end
 
 -- The game's damage meter, for the fight that just ended.
@@ -405,7 +432,7 @@ local function FinishFight(saved)
     if ns.AfterFightCoach then pcall(ns.AfterFightCoach, saved) end
     if SecondOpinionDB.afterFight then pcall(ns.AfterFightLine, saved) end
     if ns.RefreshWindow then ns.RefreshWindow() end
-    -- The snapshot and saved report follow along (at most every 30 s).
+    -- The snapshot and saved report follow along (at most every 2 minutes).
     if ns.RefreshSoon then ns.RefreshSoon() end
 end
 
@@ -549,6 +576,9 @@ frame:SetScript("OnEvent", function(self, event, unit, a2, a3)
         NoteTarget()
     elseif event == "UNIT_HEALTH" then
         if unit == "player" then NoteHealth() end
+    elseif event == "UNIT_ATTACK_POWER" or event == "UNIT_RANGED_ATTACK_POWER" or event == "SPELL_POWER_CHANGED"
+        or event == "PLAYER_ENTERING_WORLD" then
+        NotePower()
     elseif event == "PLAYER_DEAD" then
         if fight then
             fight.died = true
@@ -559,13 +589,14 @@ end)
 
 function ns.FightsStart()
     for _, name in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UI_ERROR_MESSAGE",
-            "PLAYER_TARGET_CHANGED", "PLAYER_DEAD" }) do
+            "PLAYER_TARGET_CHANGED", "PLAYER_DEAD", "PLAYER_ENTERING_WORLD", "SPELL_POWER_CHANGED" }) do
         pcall(frame.RegisterEvent, frame, name)
     end
     -- Only your own casts and health: in a group or a busy town these fire
     -- for every unit around you.
     for _, name in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_HEALTH",
-            "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
+            "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",
+            "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER" }) do
         local ok = frame.RegisterUnitEvent and pcall(frame.RegisterUnitEvent, frame, name, "player")
         if not ok then pcall(frame.RegisterEvent, frame, name) end
     end

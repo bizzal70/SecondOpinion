@@ -566,6 +566,7 @@ function ns.Analyze(period)
                     .. ("SecondOpinion compared the %d fights after %s with the 20 before. %s"):format(ns.EXPERIMENT_FIGHTS, many and "them" or "it", e.verdict),
                 e.mood == "worse" and "Think about going back to what you had, or ask your AI why it didn't work."
                     or e.mood == "better" and "Keep it. Press I changed something after your next change."
+                    or e.mood == "unclear" and "Try it again with the same gear and buffs: press I changed something, then play 15 fights."
                     or "Neither better nor worse: keep it if you like it, or try something else.")
         end
     end

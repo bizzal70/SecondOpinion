@@ -1,5 +1,19 @@
 # SecondOpinion
 
+## 0.13.0
+
+- **Ask your AI without a keyboard.** With the small SO Bridge helper running beside the game, **Copy for me** puts your report on the clipboard and **Load answer** brings your AI's answer back. The window reopens with the next step on Y. The helper is free on SecondOpinion's GitHub page (README, "SO Bridge"): Windows, and a first version for Steam Deck and Linux that hasn't been tried on a Deck yet. Restart the game once for this update.
+- A whole answer pasted by hand is used by itself, with no need to press Use this plan.
+- Copied a whole chat? Only your AI's answer in it is read, not the example block in the report.
+- **Protection keeps its shield.** Two-handed weapons, and anything else that takes the shield's place, are no longer suggested to a Protection warrior or paladin.
+- **"Did it help?" checks your power first.** If buffs, new gear or levels made you much stronger or weaker, it says it can't tell, instead of crediting your change. Older verdicts now say "may have helped".
+- The report lists every button of the controller layout: its later pages and each stance's own buttons were left out.
+- A warrior's "Stances" folder in the spellbook is no longer listed as a spell missing from your bars.
+- Closing the window by touch no longer leaves it holding the controller's buttons.
+- Ask my AI: the buttons along the bottom no longer run into each other.
+- Just after login, gear goals you already meet are no longer called open while the game loads what you wear.
+- A macro in a pasted plan keeps everything after a semicolon.
+
 ## 0.12.1
 
 - **Bigger window stays bigger.** Ticking it made the window grow, but the next refresh (after a fight, or opening it again) shrank it back while the box stayed ticked. It now keeps its size, and still shrinks only when your screen is too small for it.

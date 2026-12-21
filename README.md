@@ -88,7 +88,20 @@ Also: when you target an enemy that killed you before, a line in chat says how a
 - The D-pad moves through the window and **A** presses.
 - **B goes back**: it closes the Ask, Paste or Options page first.
 - **Y** opens Ask my AI. On the Ask page, Y is Save (reloads); on the Paste page, Y is Use this plan.
-- Copying and pasting needs a keyboard (the on-screen one works). If that's awkward, use **Save (reloads)** and give your AI the file instead.
+- **Copy and paste without a keyboard:** see SO Bridge below. Without it, use the on-screen keyboard, or **Save (reloads)** and give your AI the file.
+
+### SO Bridge: no keyboard needed
+
+The game doesn't let addons use the clipboard, so a small free helper does it from outside. It runs on the same computer or handheld as the game, watches the clipboard only for 2 hours after you press Copy for me, and sends nothing anywhere.
+
+- **Windows (PC, Legion Go, ROG Ally):** download [so_bridge.ps1](https://github.com/bizzal70/SecondOpinion/blob/main/tools/so_bridge.ps1), then run `powershell -ExecutionPolicy Bypass -File so_bridge.ps1 -SOBridgeLoop -SOBridgeFolder "C:\Program Files (x86)\World of Warcraft\_forever_"`.
+- **Steam Deck and Linux (new, not yet tried on a Deck):** download [so_bridge.py](https://github.com/bizzal70/SecondOpinion/blob/main/tools/so_bridge.py), then in Desktop Mode run `python3 so_bridge.py "/path/to/World of Warcraft/_forever_"`.
+
+Start it before the game (the first time, restart the game). Then:
+
+1. **Y** (Ask my AI), then **Y** again (Copy for me). The game reloads and your report is on the clipboard.
+2. Paste it into your AI and send. Copy its answer with the AI's own copy button.
+3. Back in the game, press **Y** (Load answer). Your plan is in.
 - To open the window or Ask my AI from a controller button, assign one in Options, Key Bindings, AddOns.
 - Options, **Bigger window** makes everything easier to read on a small screen.
 
@@ -195,18 +208,18 @@ Other small addons for World of Warcraft: Forever, all free:
 
 - **[Bizzal's Forever Toolkit](https://www.curseforge.com/wow/addons/bizzals-forever-toolkit)** installs all of these at once with the CurseForge app, and shows in one window which you have, what each adds to the others, and when one needs updating.
 - **[MailMate Forever](https://www.curseforge.com/wow/addons/mailmate-forever)** gives you a clean mail window: take everything in a press, and send to your own characters in a press.
-- **[BagMate](https://www.curseforge.com/wow/addons/bagmate)** gives you a clean bank window and clean bags: move things in a press, put materials in all at once, and see what each of your characters keeps.
+- **[BagMate](https://www.curseforge.com/wow/addons/bagmate)** gives you a clean bank window and clean bags: move things in a press, put materials in all at once, and see what each of your characters keeps. Gear your SecondOpinion plan wants gets its own group.
 - **[GatherLog](https://www.curseforge.com/wow/addons/gatherlog)** remembers ore, herbs, fishing pools, skinning spots, chests and rares across all your characters, and guides you back to the best spots.
-- **[MouseTip](https://www.curseforge.com/wow/addons/mousetip)** shows tooltips at your mouse cursor.
-- **[RangeShade](https://www.curseforge.com/wow/addons/rangeshade)** shades action buttons red when your target is out of range.
+- **[MouseTip](https://www.curseforge.com/wow/addons/mousetip)** shows tooltips at your mouse cursor, or in a corner of the screen when you use a controller.
 - **[JunkMate](https://www.curseforge.com/wow/addons/junkmate)** sells junk and repairs at vendors, makes room for loot when your bags are full, and tidies your bank.
-- **[AltGlance](https://www.curseforge.com/wow/addons/altglance)** shows all your characters at a glance: level, gold, rested and where you left them.
-- **[SwiftQuest](https://www.curseforge.com/wow/addons/swiftquest)** accepts quests and hands them in as soon as you talk to the quest giver, without ever choosing a reward for you.
+- **[AltGlance](https://www.curseforge.com/wow/addons/altglance)** shows all your characters at a glance: level, gold, rested and where you left them, with a profession planner that says what to send to whom.
+- **[SwiftQuest](https://www.curseforge.com/wow/addons/swiftquest)** accepts quests and hands them in as soon as you talk to the quest giver, without ever choosing a reward for you, and points out which reward is an upgrade.
 - **[SessionRecap](https://www.curseforge.com/wow/addons/sessionrecap)** keeps a running tally of your play session: gold, experience per hour, quests, gathering and loot.
 - **[MacroKit](https://www.curseforge.com/wow/addons/macrokit)** adds ready-made macros for your class and spec, for all nine classes, and never overwrites your own.
-- **[ZoomPad](https://www.curseforge.com/wow/addons/zoompad)** puts big + and - buttons on screen that zoom the camera, made for the Steam Deck touchscreen.
-- **[GamepadMacros](https://www.curseforge.com/wow/addons/gamepadmacros)** adds ready-made macros for controller and Steam Deck players: heal yourself, use a quest item, save and wear gear, leave a group, emotes.
+- **[ZoomPad](https://www.curseforge.com/wow/addons/zoompad)** puts big + and - buttons on screen that zoom the camera, made for handheld touchscreens like the Legion Go and Steam Deck.
+- **[GamepadMacros](https://www.curseforge.com/wow/addons/gamepadmacros)** adds ready-made macros for controller players, on a PC or a handheld like the Legion Go or Steam Deck: heal yourself, use a quest item, eat and drink, save and wear gear, leave a group, emotes.
 - **[FDR - Flight Data Recorder](https://www.curseforge.com/wow/addons/fdr-flight-data-recorder)** times every flight-master flight and counts your next one down to landing.
-- **[AuctionMate](https://www.curseforge.com/wow/addons/auctionmate)** prices what you sell at the auction house just under the lowest listing, and warns before you post far too low.
+- **[AuctionMate](https://www.curseforge.com/wow/addons/auctionmate)** gives you a clean auction house window: what to price things at, shopping lists, and which of your auctions are undercut. With SecondOpinion, its Upgrades tab shows the gear for sale that your AI picked.
 - **[TalentMate](https://www.curseforge.com/wow/addons/talentmate)** picks a leveling talent build for your class and the tree you want, from Forever community guides, and says which talent to take with each new point, and why.
-- **[CooldownMate](https://www.curseforge.com/wow/addons/cooldownmate)** shows only your abilities on cooldown, in one bar you can drag anywhere, with a countdown. It works with macros and in fights.
+- **[RangeShade](https://www.curseforge.com/wow/addons/rangeshade)** shades action buttons red when your target is out of range, and flashes them when they're ready again.
+- **[CooldownMate](https://www.curseforge.com/wow/addons/cooldownmate)** shows only your abilities on cooldown, in one bar you can drag anywhere, with a countdown, and your missing buffs above it. It works with macros and in fights.

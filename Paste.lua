@@ -52,6 +52,13 @@ local CHECKS = { level = "number", talent = "string", rank = "number", spell = "
     body = "string", slot = "string", itemlevel = "number", experiment = "string", pick = "list" }
 local CHECK_KEYS = { itemlevel = "itemLevel", pick = "picks" }
 local function ReadCheck(item, text, problems)
+    -- A macro's body goes last and can hold semicolons of its own
+    -- ("/cast [nostance:2] Defensive Stance; Revenge"): it's the rest of the line.
+    local before, body = (";" .. text):match("^(.-);%s*[Bb]ody%s*=%s*(.*)$")
+    if body then
+        item.body = Trim(body):gsub('^"(.*)"$', "%1"):gsub("\\n", "\n")
+        text = before
+    end
     for pair in (text .. ";"):gmatch("(.-);") do
         pair = Trim(pair)
         if pair ~= "" then
@@ -162,6 +169,14 @@ function ns.ParsePlanText(text)
     -- The game's text box keeps a pasted | as || (its escape for a plain
     -- bar), so "text | why | check" arrives as "text || why || check".
     text = text:gsub("||", "|")
+    -- A whole chat can be copied, the report with its empty example block
+    -- included: the last block is the answer.
+    local from = 1
+    for at in ("\n" .. text):gmatch("()\n[^%w\n]*SO%-PLAN%s+%d") do from = at end
+    text = text:sub(from)
+    if text:find("by: (your name", 1, true) then
+        return nil, { "That's your report, not your AI's answer. Send it to your AI, then copy what it writes back." }, notes
+    end
     local plan, counted, ended, last
     for raw in (text .. "\n"):gmatch("(.-)\n") do
         local line = Clean(raw)

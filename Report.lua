@@ -469,7 +469,10 @@ function ns.BuildShortReport(fights, top)
     return table.concat(lines, "\n")
 end
 
-function ns.WriteReport()
+-- In two parts so the refresh while playing can do them a frame apart
+-- (ns.RefreshSpread): the reading of the fights, then the writing.
+-- Returns { okA, a } or nil when the report asked for stays.
+function ns.ReportAnalyze()
     -- The period last asked about (Ask my AI), else the last 20 fights.
     local period = SecondOpinionDB.reportPeriod or "recent"
     local okA, a = pcall(ns.Analyze, period)
@@ -481,6 +484,17 @@ function ns.WriteReport()
         local saved = type(SecondOpinionReport) == "table" and SecondOpinionReport
         if #a.fights == 0 and saved and (saved.fights or 0) > 0 then return nil end
     end
+    return { okA = okA, a = a }
+end
+
+function ns.WriteReport()
+    local step = ns.ReportAnalyze()
+    if not step then return nil end
+    return ns.ReportFinish(step)
+end
+
+function ns.ReportFinish(step)
+    local okA, a = step.okA, step.a
     local ok, text = pcall(function() return ns.BuildReport(a.fights, ns.FindingsText(a)) end)
     if not okA or not ok then
         text = "SecondOpinion could not write the report: " .. tostring(okA and text or a)

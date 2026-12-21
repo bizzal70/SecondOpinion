@@ -13,7 +13,7 @@ ns.MAX_FIGHTS = 60
 ns.ICON = "Interface\\Icons\\INV_Misc_Spyglass_02"
 
 function ns.Print(msg)
-    print("|cff6fc3dfSecondOpinion|r: " .. tostring(msg))
+    print("|cffd9a066SecondOpinion|r: " .. tostring(msg))
 end
 
 -- What the game let us read: probe[name] = "ok" | "missing" | "hidden" | "error ...".
@@ -115,13 +115,52 @@ function ns.RefreshSoon(delay)
     if refreshPending or not C_Timer then return end
     refreshPending = true
     local now = GetTime and GetTime() or 0
-    C_Timer.After(math.max(delay or 2, lastRefresh + 30 - now), function()
+    -- At most every 2 minutes: each refresh costs the game a few frames
+    -- (LagCheck, 2026-12-14). The Save buttons write it fresh first.
+    C_Timer.After(math.max(delay or 2, lastRefresh + 120 - now), function()
         refreshPending = false
         if ns.loggingOut then return end
         if InCombatLockdown and InCombatLockdown() then ns.RefreshSoon(5); return end
         lastRefresh = GetTime and GetTime() or 0
+        ns.RefreshSpread()
+    end)
+end
+
+-- The snapshot and the report, one part a frame: all at once it stalled
+-- the game for 70-120 ms a few seconds after every kill (LagCheck, Legion
+-- Go, 2026-12-14). Each part's time is kept in SecondOpinionDB.perf.
+local function Timed(name, fn)
+    local clock = debugprofilestop
+    local t0 = clock and clock()
+    local ok, a, b = pcall(fn)
+    if t0 then
+        SecondOpinionDB.perf = SecondOpinionDB.perf or {}
+        local ms = clock() - t0
+        local perf = SecondOpinionDB.perf
+        perf[name] = math.floor(ms + 0.5)
+        perf[name .. "Max"] = math.max(perf[name .. "Max"] or 0, perf[name])
+    end
+    return ok, a, b
+end
+
+function ns.RefreshSpread()
+    if not C_Timer then
         pcall(ns.TakeSnapshot)
         pcall(ns.WriteReport)
+        return
+    end
+    local function Later(fn)
+        C_Timer.After(0, function()
+            if ns.loggingOut then return end
+            if InCombatLockdown and InCombatLockdown() then ns.RefreshSoon(5); return end
+            fn()
+        end)
+    end
+    Timed("snapshot", ns.TakeSnapshot)
+    Later(function()
+        local ok, a = Timed("analyze", ns.ReportAnalyze)
+        if not ok or not a then return end
+        Later(function() Timed("build", function() ns.ReportFinish(a) end) end)
     end)
 end
 
@@ -130,6 +169,8 @@ local function SaveNotice()
     local asked = SecondOpinionDB.savePending
     SecondOpinionDB.savePending = nil
     if not asked or (time and time() or 0) - asked > 600 then return end
+    -- "Copy for me" saves too, but SO Bridge's line says what to do next.
+    if SecondOpinionDB.clipPending then return end
     if type(SecondOpinionReport) == "table" and type(SecondOpinionReport.lines) == "table" then
         ns.Print("report saved. Tell your AI: read " .. ns.ReportFilePath())
     else
@@ -174,6 +215,7 @@ frame:SetScript("OnEvent", function(self, event, arg)
         end
         if ns.UpdateMinimapButton then ns.UpdateMinimapButton() end
         pcall(SaveNotice)
+        if ns.BridgeOnLogin then pcall(ns.BridgeOnLogin) end
         if C_Timer and ns.WeeklyNotice then C_Timer.After(6, function() pcall(ns.WeeklyNotice) end) end
         -- New results from the AI (its plan file changed): open them.
         if C_Timer and ns.ResultsOnLogin then C_Timer.After(5, function() pcall(ns.ResultsOnLogin) end) end
@@ -206,8 +248,16 @@ SlashCmdList.SECONDOPINION = function(msg)
     if msg == "clear" then
         -- Everything measured from those fights goes too: experiments
         -- would be judged against fights that are gone, and best-fight
-        -- ghosts would point at them.
+        -- ghosts would point at them. It can't be undone, so it asks
+        -- twice, as FlightDataRecorder's Forget does.
         local char = ns.Char()
+        local now = time()
+        if not (ns.clearAskedAt and now - ns.clearAskedAt <= 15) then
+            ns.clearAskedAt = now
+            ns.Print(("this forgets %d fights for this character, with the tests and best fights measured from them. It can't be undone. Type /so clear again within 15 seconds to do it."):format(#(char.fights or {})))
+            return
+        end
+        ns.clearAskedAt = nil
         char.fights, char.experiments, char.best = {}, {}, {}
         char.lastAsk, char.undoAsk = nil, nil
         ns.Print("fights cleared for this character (and the tests and best fights measured from them).")
@@ -228,7 +278,7 @@ SlashCmdList.SECONDOPINION = function(msg)
         if ns.OpenPaste then ns.OpenPaste() end
     elseif msg == "help" or msg == "?" then
         ns.Print("how it works: 1. Play: every fight is recorded. 2. Ask my AI: copy your report into any AI chat. 3. Paste my AI's answer: its read and plan show in the game. 4. I changed something: after 15 fights you see if it helped.")
-        ns.Print("/so opens the window. /so ask: your report, to give your AI. /so paste: paste your AI's answer back. /so results: your AI's read and plan beside SecondOpinion's numbers. /so change: mark a change, to see if it helps. /so button: the minimap button. /so clear: forget this character's fights. Found a bug? /so errors.")
+        ns.Print("/so opens the window. /so ask: your report, to give your AI. /so paste: paste your AI's answer back. /so results: your AI's read and plan beside SecondOpinion's numbers. /so change: mark a change, to see if it helps. /so button: the minimap button. /so clear: forget this character's fights (asks first). Found a bug? /so errors.")
         if ns.OpenHelp then ns.OpenHelp() end
     else
         ns.ToggleWindow()

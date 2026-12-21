@@ -439,6 +439,16 @@ local SLOT_WORDS = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest"
     [9] = "Wrist", [10] = "Hands", [11] = "Ring", [12] = "Ring", [13] = "Trinket", [14] = "Trinket", [15] = "Back",
     [16] = "Main hand", [17] = "Off hand", [18] = "Ranged" }
 
+-- Specs built around a shield: a two-hander, or anything else in the off
+-- hand, is never an upgrade for them, whatever its stats add up to (seen
+-- 2026-12-20: a two-handed sword suggested to a Protection warrior, its
+-- Stamina outweighing the shield's Armor).
+local SHIELD_SPECS = { ["WARRIOR/protection"] = true, ["PALADIN/protection"] = true }
+local NO_SHIELD = { INVTYPE_2HWEAPON = true, INVTYPE_WEAPONOFFHAND = true, INVTYPE_HOLDABLE = true }
+function ns.CostsShield(specKey, equipLoc)
+    return SHIELD_SPECS[specKey] == true and NO_SHIELD[equipLoc] == true
+end
+
 -- Who can wear what (the same rules as AuctionMate's and JunkMate's).
 local function Set(list) local set = {} for _, v in ipairs(list) do set[v] = true end return set end
 local ARMOR_TYPES = { WARRIOR = { 4, 3 }, PALADIN = { 4, 3 }, HUNTER = { 3, 2 }, SHAMAN = { 3, 2 },
@@ -776,7 +786,7 @@ function ns.CraftedUpgrades(level, class, specKey)
                 if requestLoad then pcall(requestLoad, id) end
             elseif (classID == 2 or classID == 4) and WORN_SLOTS[equipLoc] then
                 local from = ns.CanWearFrom(classID, sub, equipLoc, minLevel, class)
-                if from and from <= level + LOOK_AHEAD then
+                if from and from <= level + LOOK_AHEAD and not ns.CostsShield(specKey, equipLoc) then
                     local new = Stats(type(link) == "string" and link or ("item:" .. id))
                     local slots = WORN_SLOTS[equipLoc]
                     local worn, wornScore, wornName, slotWord = nil, nil, nil, SLOT_WORDS[slots[1]]

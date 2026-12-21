@@ -37,10 +37,11 @@ end
 local function ItemLevelOf(link)
     if C_Item and C_Item.GetDetailedItemLevelInfo then
         local ok, level = pcall(C_Item.GetDetailedItemLevelInfo, link)
-        if ok and tonumber(level) then return tonumber(level) end
+        if ok and (tonumber(level) or 0) > 0 then return tonumber(level) end
     end
+    -- Nil just after login, while the game is still loading what you wear.
     local info = ItemInfo(link)
-    return info and info.itemLevel or 0
+    return info and info.itemLevel > 0 and info.itemLevel or nil
 end
 
 local function WornLink(slot)
@@ -66,7 +67,9 @@ function ns.PlanGoals()
             seen[slot] = true
             local link = WornLink(slot)
             local worn = link and ItemLevelOf(link) or nil
-            local met = worn ~= nil and worn >= level
+            -- Not loaded yet: not called open (asked again in a moment).
+            local loading = link ~= nil and worn == nil
+            local met = loading or (worn ~= nil and worn >= level)
             -- Your AI's picks for this goal (item numbers, best first).
             local picks, rank = {}, {}
             for _, id in ipairs(type(item.picks) == "table" and item.picks or {}) do
@@ -198,7 +201,7 @@ function ns.PlanMatch(link)
             local worn = WornStats(info.equipLoc, weights)
             local gain = ns.GearScore(stats, weights) - ns.GearScore(worn, weights)
             local places = ns.WORN_SLOTS[info.equipLoc]
-            if pick or (gain > 0 and Fits(stats, worn, weights, info, places and WornLink(places[1]))) then
+            if pick or (gain > 0 and not ns.CostsShield(key, info.equipLoc) and Fits(stats, worn, weights, info, places and WornLink(places[1]))) then
                 local spec = key:match("/(.+)$"):gsub("%-", " "):gsub("(%a)([%w]*)", function(a, b) return a:upper() .. b end)
                 local lines = { pick and ("Your AI's pick %s for your plan's %s goal (item level %d+, you wear %s); this is %d."):format(
                     pick == 1 and "first" or ("#" .. pick), goal.word, goal.itemLevel, goal.worn and tostring(goal.worn) or "nothing", info.itemLevel)

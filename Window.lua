@@ -763,6 +763,8 @@ local function BuildAsk()
             return
         end
         SecondOpinionDB.savePending = time and time() or 0
+        pcall(ns.TakeSnapshot)
+        pcall(ns.WriteReport)
         if ReloadUI then ReloadUI() end
     end, "go", 140, 30)
     save:SetPoint("LEFT", copy, "RIGHT", 10, 0)
@@ -771,6 +773,31 @@ local function BuildAsk()
     if ns.DPad then ns.DPad.Go(save, 0) end
     local paste = L.Button(askCover, "Paste my AI's answer", function() ns.OpenPaste() end, nil, 170, 30)
     paste:SetPoint("LEFT", save, "RIGHT", 10, 0)
+    -- With SO Bridge on this computer (Bridge.lua): no keyboard needed.
+    -- These two take Copy's and Save's place, and Y presses the first.
+    local function Bridged(button, ok, why)
+        if not ok then L.SetNotice(window, why, nil, nil, true) end
+    end
+    local bridgeCopy = L.Button(askCover, "Copy for me (reloads)", function()
+        -- What to ask goes along: nothing to type in the AI's chat.
+        Bridged(nil, ns.BridgeCopy(ns.ASK_PROMPT .. "\n\n" .. askCover.text))
+    end, "go", 190, 30)
+    bridgeCopy:SetPoint("BOTTOMLEFT", 16, 14)
+    local bridgeLoad = L.Button(askCover, "Load answer (reloads)", function()
+        Bridged(nil, ns.BridgeLoad())
+    end, "go", 190, 30)
+    bridgeLoad:SetPoint("LEFT", bridgeCopy, "RIGHT", 10, 0)
+    -- The keyboard way is always there: one press shows Copy, Save and
+    -- Paste instead (until the page opens again).
+    local byHand = L.Button(askCover, "By hand", function()
+        askCover.byHand = true
+        ns.OpenAsk(true)
+    end, nil, 80, 30)
+    byHand:SetPoint("LEFT", bridgeLoad, "RIGHT", 10, 0)
+    if ns.DPad then ns.DPad.Go(bridgeCopy, 0); ns.DPad.Go(bridgeLoad, 1) end
+    askCover.bridgeCopy, askCover.bridgeLoad = bridgeCopy, bridgeLoad
+    askCover.keyboard = { copy, save, paste }
+    askCover.bridge = { bridgeCopy, bridgeLoad, byHand }
     -- Short or full: phones and free chat tiers can cut a long paste. The
     -- saved file is always the full report (an AI app reads it whole).
     local size = L.Button(askCover, "Short version", function()
@@ -799,7 +826,7 @@ local function BuildPaste()
     local intro = L.Text(pasteCover, "GameFontHighlight", "LEFT", true)
     intro:SetPoint("TOPLEFT", 16, -44)
     intro:SetPoint("TOPRIGHT", -16, -44)
-    intro:SetText("Copy your AI's whole answer (it ends with a block that starts SO-PLAN and ends with END), click in the box and paste it with Ctrl+V. Then press |cffffd100Use this plan|r. Only that block is read, and nothing in it can run as code.")
+    intro:SetText("Copy your AI's whole answer (it ends with a block that starts SO-PLAN and ends with END), click in the box and paste it with Ctrl+V. Then press |cffffd100Use this plan|r (a whole answer is used by itself). Only that block is read, and nothing in it can run as code.")
     local box = CreateFrame("Frame", nil, pasteCover)
     box:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -10)
     box:SetPoint("BOTTOMRIGHT", -16, 84)
@@ -822,7 +849,7 @@ local function BuildPaste()
     pasteCover.result = L.Text(pasteCover, "GameFontHighlight", "LEFT", true)
     pasteCover.result:SetPoint("BOTTOMLEFT", 16, 50)
     pasteCover.result:SetPoint("RIGHT", -16, 0)
-    local use = L.Button(pasteCover, "Use this plan", function()
+    local function Use()
         local plan, problems, notes = ns.UsePastedAnswer(pasteBox:GetText() or "")
         if not plan then
             pasteCover.result:SetText("|cffff7060" .. table.concat(problems or {}, " ") .. "|r")
@@ -840,11 +867,41 @@ local function BuildPaste()
             #(notes or {}) > 0 and (" (" .. #notes .. " note" .. (#notes == 1 and "" or "s") .. " in chat)") or ""), nil, nil, false)
         C_Timer.After(8, function() if window:IsShown() then L.SetNotice(window, nil) end end)
         ns.Print(("plan from %s pasted: %d steps. /so results shows it."):format(tostring(plan.by), steps))
-    end, "go", 140, 30)
+    end
+    local use = L.Button(pasteCover, "Use this plan", Use, "go", 140, 30)
+    -- A whole answer pasted in is used by itself: one press less. Anything
+    -- wrong with it waits for the button, which says what.
+    local typed = 0
+    pasteBox:SetScript("OnTextChanged", function(self, user)
+        if not user then return end
+        typed = typed + 1
+        local mine = typed
+        C_Timer.After(0.4, function()
+            if mine ~= typed or not pasteCover:IsShown() then return end
+            local text = self:GetText() or ""
+            if text:find("SO%-PLAN%s+%d") and text:find("\n[^%w\n]*END%s+%d") and ns.ParsePlanText(text) then
+                self:ClearFocus()
+                ns.Try("use the pasted answer", Use)
+            end
+        end)
+    end)
     use:SetPoint("BOTTOMLEFT", 16, 14)
     if ns.DPad then ns.DPad.Go(use, 0) end
     local clear = L.Button(pasteCover, "Clear", function() pasteBox:SetText(""); pasteCover.result:SetText(""); pasteBox:SetFocus() end, nil, 90, 30)
     clear:SetPoint("LEFT", use, "RIGHT", 10, 0)
+    -- With SO Bridge: the answer you copied comes in on a reload, no Ctrl+V.
+    local load = L.Button(pasteCover, "Load my AI's answer (reloads)", function()
+        local ok, why = ns.BridgeLoad()
+        if not ok then pasteCover.result:SetText("|cffff7060" .. tostring(why) .. "|r") end
+    end, "go", 210, 30)
+    load:SetPoint("LEFT", clear, "RIGHT", 10, 0)
+    if ns.DPad then ns.DPad.Go(load, 1) end
+    pasteCover.load = load
+    -- On a controller without SO Bridge: puts the cursor in the box, which
+    -- brings up the on-screen keyboard and its paste key.
+    local keys = L.Button(pasteCover, "Open the keyboard", function() pasteBox:SetFocus() end, nil, 150, 30)
+    keys:SetPoint("LEFT", clear, "RIGHT", 10, 0)
+    pasteCover.keys = keys
 end
 
 function ns.OpenPaste()
@@ -852,12 +909,19 @@ function ns.OpenPaste()
     if not pasteCover then BuildPaste() end
     HidePages()
     pasteCover.result:SetText("")
+    local bridged = ns.HasBridge and ns.HasBridge() or false
+    local pad = ns.DPad and ns.DPad.PadUI and ns.DPad.PadUI() or false
+    pasteCover.load:SetShown(bridged)
+    -- With SO Bridge, Y loads the answer; else it's Use this plan.
+    pasteCover.load.yRank = -1
+    pasteCover.keys:SetShown(pad and not bridged)
     pasteCover:Show()
-    if not (ns.DPad and ns.DPad.PadUI and ns.DPad.PadUI()) then pasteBox:SetFocus() end
+    if not pad then pasteBox:SetFocus() end
 end
 
 local function OpenAsk(reuse)
     if not askCover then BuildAsk() end
+    if reuse ~= true then askCover.byHand = nil end
     local a = analysis or ns.Analyze(Period())
     pcall(ns.NoteDay, ns.Char().snapshot, a)
     -- Both versions are built when the page opens; switching between
@@ -880,6 +944,17 @@ local function OpenAsk(reuse)
         ((#a.fights > 15 and ", the newest 15 in detail" or "") .. ", about " .. kb .. " KB")
     askCover.intro:SetText(("Your report is ready: %s (%d fight%s%s), your last 30 days, talents, gear, bars and macros.\n|cffffd1001.|r Give it to your AI: press |cffffd100Copy|r and paste it into a chat (ChatGPT, Claude, Gemini...). Or press |cffffd100Save (reloads)|r and tell an AI app that reads files: |cffffffff\"Read %s\"|r\n|cffffd1002.|r Ask: |cffffffff\"%s\"|r\n|cffffd1003.|r Copy its whole answer and press |cffffd100Paste my AI's answer|r. Your plan and its read show under Results."):format(
         (a.label or ""):lower(), #a.fights, #a.fights == 1 and "" or "s", detail, ns.ReportFilePath(), ns.ASK_PROMPT))
+    local bridged = ns.HasBridge and ns.HasBridge() and not askCover.byHand
+    for _, b in ipairs(askCover.keyboard) do b:SetShown(not bridged) end
+    for _, b in ipairs(askCover.bridge) do b:SetShown(bridged and true or false) end
+    if bridged then
+        askCover.intro:SetText(("Your report is ready: %s (%d fight%s%s).\n|cffffd1001.|r Press |cffffd100Copy for me|r: the game reloads and your report goes on the clipboard. Paste it into your AI (ChatGPT, Claude, Gemini...) and send: there's nothing to type.\n|cffffd1002.|r Copy its whole answer with the AI's own copy button.\n|cffffd1003.|r Back here, press |cffffd100Load answer|r. Your plan and its read show under Results."):format(
+            (a.label or ""):lower(), #a.fights, #a.fights == 1 and "" or "s", detail))
+        -- Y presses the next thing to do: Load once the report is copied.
+        local waiting = ns.BridgeWaiting()
+        askCover.bridgeCopy:SetLabel(waiting and "Copy again (reloads)" or "Copy for me (reloads)")
+        askCover.bridgeLoad.yRank = waiting and -1 or 1
+    end
     HidePages()
     askCover:Show()
     -- On a controller the box isn't focused: it would bring up the keyboard.
@@ -889,6 +964,14 @@ local function OpenAsk(reuse)
     end
 end
 ns.OpenAsk = OpenAsk
+
+-- What to do next, over the Ask page (Bridge.lua, after a reload).
+function ns.AskSays(words)
+    if not (window and window:IsShown()) then return end
+    L.SetNotice(window, words, nil, nil, false)
+    L.Layout(window, 420)
+    C_Timer.After(30, function() if window:IsShown() then L.SetNotice(window, nil); Refresh() end end)
+end
 
 ---------------------------------------------------------------------------
 -- Help: how SecondOpinion and your AI work together
@@ -909,7 +992,7 @@ ns.HELP_TEXT = table.concat({
     "Then start again at 2: your AI sees your last 30 days each time, so it can tell what's working.",
     "",
     Y .. "On a controller|r",
-    "D-pad moves, A presses, B goes back. Y is Ask my AI; on the Ask page Y is Save, and on the Paste page Y is Use this plan. Copying and pasting needs a keyboard (the on-screen one works). If that's awkward, use Save and give an AI app the file.",
+    "D-pad moves, A presses, B goes back. Y is Ask my AI, and on each page Y presses the green button with the Y on it. With the free SO Bridge helper running on your computer or handheld, Copy for me and Load answer do the copying and pasting, no keyboard needed (it's on SecondOpinion's GitHub page). Without it, use the on-screen keyboard, or Save and give an AI app the file.",
     "",
     Y .. "At the top|r",
     "Since my change, This session and Last 20 fights pick which fights the numbers and advice use.",

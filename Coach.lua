@@ -296,6 +296,51 @@ local function Split(e)
     return before, after
 end
 
+-- The powers that drive each class's damage.
+local POWERS = {
+    WARRIOR = { "attack" }, ROGUE = { "attack" }, HUNTER = { "ranged" },
+    MAGE = { "spell" }, WARLOCK = { "spell" }, PRIEST = { "spell" },
+}
+local POWER_NAMES = { attack = "attack power", ranged = "ranged attack power", spell = "spell power" }
+local POWER_PCT, POWER_MIN = 20, 15  -- a big change: this much, and at least this many points
+
+-- The average of one power over some fights, or nil when too few have it.
+local function AveragePower(fights, kind)
+    local sum, n = 0, 0
+    for _, f in ipairs(fights) do
+        local value = type(f.power) == "table" and f.power[kind]
+        if type(value) == "number" then sum, n = sum + value, n + 1 end
+    end
+    if n == 0 or n < #fights / 2 then return nil end
+    return sum / n
+end
+
+-- Whether gear or buffs changed how hard you hit between the two sides:
+-- { name, from, to } for the biggest big change, false for none, nil when
+-- it wasn't recorded.
+local function PowerChange(before, after)
+    local _, class = UnitClass("player")
+    local found, known = nil, false
+    for _, kind in ipairs(POWERS[class] or { "attack", "spell" }) do
+        local b, a = AveragePower(before, kind), AveragePower(after, kind)
+        if b and a then
+            known = true
+            local moved = math.abs(a - b)
+            if moved >= POWER_MIN and moved >= b * POWER_PCT / 100 and (not found or moved > math.abs(found.to - found.from)) then
+                found = { name = POWER_NAMES[kind], from = b, to = a }
+            end
+        end
+    end
+    if not known then return nil end
+    return found or false
+end
+
+-- A verdict from fights without the power recorded only says "may have".
+local UNRECORDED = " Your attack or spell power wasn't recorded for these fights, so buffs or new gear may be the reason."
+local function Soften(text)
+    return (text:gsub("^It helped", "It may have helped"):gsub("^It made things worse", "It may have made things worse")) .. UNRECORDED
+end
+
 -- The verdict in words, once there are enough fights.
 local function Judge(e)
     local before, after = Split(e)
@@ -303,8 +348,9 @@ local function Judge(e)
     if #before < 5 then return { text = "Not enough fights from before to compare with.", mood = "same" }, #after end
     local b, a = ns.Totals(before), ns.Totals(after)
     local better, worse, parts = 0, 0, {}
+    local change = 0
     if b.dps and a.dps and b.dps > 0 then
-        local change = Pct(a.dps - b.dps, b.dps)
+        change = Pct(a.dps - b.dps, b.dps)
         parts[#parts + 1] = ("damage per second %d to %d (%s%d%%)"):format(Round(b.dps), Round(a.dps), change >= 0 and "+" or "", change)
         if change >= 8 then better = better + 1 elseif change <= -8 then worse = worse + 1 end
     end
@@ -315,8 +361,21 @@ local function Judge(e)
     if ("%.1f"):format(bd) ~= ("%.1f"):format(ad) then parts[#parts + 1] = ("deaths per 10 fights %.1f to %.1f"):format(bd, ad) end
     if ad <= bd - 1 then better = better + 1 elseif ad >= bd + 1 then worse = worse + 1 end
     local mood = better > worse and "better" or worse > better and "worse" or "same"
+    -- Far stronger or weaker than before, from buffs or gear: that alone
+    -- moves damage and deaths, so the change you made gets no credit or
+    -- blame. Unless damage went clearly the other way.
+    local power = PowerChange(before, after)
+    if power then
+        local up = power.to > power.from
+        if not (up and change <= -8 or not up and change >= 8) then
+            return { mood = "unclear", text = ("Can't tell: your %s went from %d to %d, from buffs, gear or levels, and that changes your damage by itself%s."):format(
+                power.name, Round(power.from), Round(power.to), #parts > 0 and (" (" .. table.concat(parts, ", ") .. ")") or "") }, #after
+        end
+    end
     local head = mood == "better" and "It helped" or mood == "worse" and "It made things worse" or "No clear change"
-    return { text = head .. (#parts > 0 and (": " .. table.concat(parts, ", ")) or "") .. ".", mood = mood }, #after
+    local text = head .. (#parts > 0 and (": " .. table.concat(parts, ", ")) or "") .. "."
+    if power == nil and mood ~= "same" then return { text = Soften(text), mood = "unclear" }, #after end
+    return { text = text, mood = mood }, #after
 end
 
 -- Judge the judged experiments again (their fights' idle changed in
@@ -336,6 +395,11 @@ end
 function ns.Experiments()
     local list = {}
     for _, e in ipairs(ns.Char().experiments or {}) do
+        -- Judged before 0.13.0, which didn't look at your power.
+        if e.verdict and not e.powerSeen and (e.mood == "better" or e.mood == "worse") then
+            e.verdict, e.mood = Soften(e.verdict), "unclear"
+        end
+        e.powerSeen = true
         if not e.verdict then
             local verdict = Judge(e)
             if verdict then e.verdict, e.mood, e.judged = verdict.text, verdict.mood, date("%Y-%m-%d") end

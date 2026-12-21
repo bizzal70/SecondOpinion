@@ -124,7 +124,10 @@ local function Spellbook()
     local list = {}
     ns.Read("spellbook", function()
         local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
-        local future = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.FutureSpell
+        local kinds = Enum and Enum.SpellBookItemType or {}
+        local future = kinds.FutureSpell
+        -- A folder of spells (a warrior's "Stances") is no spell itself.
+        local folder = kinds.Flyout
         -- Line 1 is General (Auto Attack, professions' openers and such): left out.
         for line = 2, C_SpellBook.GetNumSpellBookSkillLines() do
             local info = C_SpellBook.GetSpellBookSkillLineInfo(line)
@@ -132,7 +135,7 @@ local function Spellbook()
                 for index = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
                     local item = C_SpellBook.GetSpellBookItemInfo(index, bank)
                     local learned = not (type(item) == "table" and ((future and item.itemType == future) or item.isOffSpec))
-                    if learned and type(item) == "table" and not item.isPassive then
+                    if learned and type(item) == "table" and not item.isPassive and not (folder and item.itemType == folder) then
                         local name = C_SpellBook.GetSpellBookItemName(index, bank)
                         if type(name) == "string" then list[#list + 1] = name end
                     end
@@ -145,9 +148,10 @@ end
 
 local function Bars()
     local bars = {}
-    -- Up to 200: Forever's controller layout keeps its buttons past the
-    -- ten bars of 12 (on the Legion Go most of a character's buttons are there).
-    for slot = 1, 200 do
+    -- Up to 500: Forever's controller layout keeps its buttons past the
+    -- ten bars of 12 (on the Legion Go most of a character's buttons are
+    -- there): three pages, then a set for each stance, well over 200.
+    for slot = 1, 500 do
         local okInfo, kind, id = pcall(GetActionInfo, slot)
         if not okInfo then kind = nil end
         if kind then

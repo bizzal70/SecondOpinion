@@ -285,6 +285,20 @@ UnitName = realUnitName
 SecondOpinionReport = nil
 ns.WriteReport()
 check(SecondOpinionReport and #SecondOpinionReport.lines > 10, "the logout report fills the file too")
+-- The refresh while playing: one part a frame, each part timed.
+SecondOpinionReport = nil
+local clockNow = 0
+debugprofilestop = function() clockNow = clockNow + 5; return clockNow end
+local queued = #AFTERS
+ns.RefreshSpread()
+check(SecondOpinionReport == nil and #AFTERS == queued + 1, "the refresh takes the snapshot, then waits a frame")
+table.remove(AFTERS)()
+check(SecondOpinionReport == nil and #AFTERS == queued + 1, "reads the fights, then waits another frame")
+table.remove(AFTERS)()
+check(SecondOpinionReport and #SecondOpinionReport.lines > 10, "then writes the report")
+local perf = SecondOpinionDB.perf or {}
+check(perf.snapshot and perf.analyze and perf.build, "and keeps how long each part took")
+debugprofilestop = nil
 
 -- The line in chat after a fight, when ticked.
 SecondOpinionDB.afterFight = true
@@ -716,6 +730,46 @@ do
     local titles = {}
     for _, f in ipairs(ns.Analyze("recent").findings) do titles[#titles + 1] = f.title end
     check(table.concat(titles, " | "):find("Did it help? Judgement opener", 1, true), "the verdict is a finding")
+    -- 0.13.0: buffs or gear that change your power get the credit, not the change.
+    check(char.fights[#char.fights].power and char.fights[#char.fights].power.attack == 220, "each fight keeps your attack power")
+    local realAP = UnitAttackPower
+    local function Verdict(label)
+        for _, x in ipairs(ns.Experiments()) do if x.e.label == label then return x.e end end
+    end
+    for _ = 1, 20 do Wait(40); Fight({ idle = 6 }) end
+    UnitAttackPower = function() return 200, 240, 0 end
+    ns.StartExperiment("Buffed", "checkin")
+    for _ = 1, 15 do Wait(40); Fight({}) end
+    local e = Verdict("Buffed")
+    check(e.mood == "unclear" and e.verdict:find("^Can't tell: your attack power went from 220 to 440"), "a big jump in attack power: can't tell (" .. tostring(e.verdict) .. ")")
+    local advice
+    for _, f in ipairs(ns.Analyze("recent").findings) do if f.title:find("Buffed", 1, true) then advice = f end end
+    check(advice and advice.level == "worth", "and it is neither praised nor blamed")
+    -- Same power on both sides: judged as before.
+    for _ = 1, 20 do Wait(40); Fight({ idle = 6 }) end
+    ns.StartExperiment("Steady", "checkin")
+    for _ = 1, 15 do Wait(40); Fight({}) end
+    e = Verdict("Steady")
+    check(e.mood == "better" and e.verdict:find("^It helped"), "the same power before and after: judged as before (" .. tostring(e.verdict) .. ")")
+    -- Hidden at the pull: the last reading out of combat is used.
+    Fire("UNIT_ATTACK_POWER", "player")
+    UnitAttackPower = function() error("hidden") end
+    Wait(40); Fight({})
+    check(char.fights[#char.fights].power.attack == 440, "hidden at the pull: the last reading out of combat is used")
+    UnitAttackPower = realAP
+    -- Not recorded: only "may have".
+    for _, f in ipairs(char.fights) do f.power = nil end
+    ns.StartExperiment("Old fights", "checkin")
+    char.experiments[#char.experiments].from = char.fights[#char.fights - 16].id
+    for i, f in ipairs(char.fights) do f.idle = i <= #char.fights - 16 and f.duration * 0.6 or 0 end
+    e = Verdict("Old fights")
+    check(e.mood == "unclear" and e.verdict:find("^It may have helped"), "power not recorded: only may have helped (" .. tostring(e.verdict) .. ")")
+    -- A verdict from before 0.13.0 is softened, once.
+    table.insert(char.experiments, { label = "From 0.12", kind = "checkin", from = 1, started = "2026-12-01 10:00", verdict = "It helped: damage per second 15 to 27 (+80%).", mood = "better" })
+    e = Verdict("From 0.12")
+    local once = e.verdict
+    check(e.mood == "unclear" and once:find("^It may have helped: damage per second 15 to 27"), "an older verdict is softened: " .. once)
+    check(Verdict("From 0.12").verdict == once, "and only once")
     ns.NoteTalents("Holy 1, Retribution 14")
     ns.NoteTalents("Retribution 15")
     check(char.experiments[#char.experiments].kind == "talents", "a talent change starts an experiment by itself")
@@ -928,6 +982,10 @@ do
     IN_COMBAT = false
 
     -- /so clear clears what was measured from the fights too.
+    -- 0.13.0: it asks first, and a second /so clear does it.
+    local before = #char.fights
+    SlashCmdList.SECONDOPINION("clear")
+    check(before == 0 or #char.fights == before, "/so clear asks first and keeps the fights")
     SlashCmdList.SECONDOPINION("clear")
     check(#char.fights == 0 and #char.experiments == 0 and next(char.best) == nil, "/so clear also clears tests and best fights")
 end
@@ -1003,12 +1061,23 @@ do
     local box
     for i = before + 1, #Frames() do
         local f = Frames()[i]
-        if f.__scripts.OnEscapePressed and not f.__scripts.OnTextChanged then box = f end
+        if f.__scripts.OnEscapePressed then box = f end
     end
     check(box ~= nil, "the paste page has a box to paste into")
     box:SetText(answer:gsub("ChatGPT", "Gemini"))
     Button("^Use this plan$").__scripts.OnClick(Button("^Use this plan$"))
     check(ns.Plan().by == "Gemini" and ns.ResultsCover() and ns.ResultsCover().__shown, "Use this plan takes it, and Results opens")
+    -- A whole answer pasted by the player is used by itself; part of one waits.
+    ns.OpenPaste()
+    local after = C_Timer.After
+    C_Timer.After = function(delay, fn) if delay == 0.4 then fn() end end
+    box:SetText((answer:gsub("ChatGPT", "Halfway"):gsub("\nEND.*$", "")))
+    box.__scripts.OnTextChanged(box, true)
+    check(ns.Plan().by == "Gemini", "part of an answer isn't used by itself")
+    box:SetText((answer:gsub("ChatGPT", "Pasted")))
+    box.__scripts.OnTextChanged(box, true)
+    check(ns.Plan().by == "Pasted", "a whole pasted answer is")
+    C_Timer.After = after
     box:SetText("nothing useful")
     ns.OpenPaste()
     Button("^Use this plan$").__scripts.OnClick(Button("^Use this plan$"))
@@ -1145,6 +1214,40 @@ do
     check(c.left.start == 0, "and back up to the top")
 end
 
+-- 0.13.0: Protection keeps its shield, and a pasted macro keeps its semicolons.
+do
+    local savedItem, savedLink, savedDB = C_Item, GetInventoryItemLink, AltGlanceDB
+    local INFO3 = {
+        ["9101"] = { "Heavy Broadsword", 14, 14, "INVTYPE_2HWEAPON", 2, 8 },
+        ["9102"] = { "Bronze Knife", 20, 15, "INVTYPE_WEAPON", 2, 15 },
+    }
+    local S3 = {
+        ["9101"] = { ITEM_MOD_STAMINA_SHORT = 5, ITEM_MOD_STRENGTH_SHORT = 4, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 12.6 },
+        ["9102"] = { ITEM_MOD_STAMINA_SHORT = 3, ITEM_MOD_STRENGTH_SHORT = 1, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10 },
+        ["1"] = { ITEM_MOD_STRENGTH_SHORT = 1, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5.4 },
+        ["2"] = { ITEM_MOD_STAMINA_SHORT = 1, ITEM_MOD_STRENGTH_SHORT = 1, RESISTANCE0_NAME = 20 },
+    }
+    local function Id(link) return tostring(link):match("(%d+)") end
+    C_Item = { GetItemInfo = function(link)
+            local i = INFO3[Id(link)]
+            if i then return i[1], "item:" .. Id(link), 2, i[2], i[3], "", "", 1, i[4], 0, 0, i[5], i[6] end
+        end, GetItemStats = function(link) return S3[Id(link)] end }
+    GetInventoryItemLink = function(_, slot) return slot == 16 and "item:1" or slot == 17 and "item:2" or nil end
+    AltGlanceDB = { chars = {}, recipes = { [UnitGUID and UnitGUID("player") or "me"] = { Blacksmithing = { list = { { out = 9101 }, { out = 9102 } } } } } }
+    local function Names(spec, class)
+        local out = {}
+        for _, item in ipairs(ns.CraftedUpgrades(15, class, spec).list) do out[#out + 1] = item.name end
+        return table.concat(out, ",")
+    end
+    check(Names("WARRIOR/protection", "WARRIOR") == "Bronze Knife", "Protection is offered the one-hander, never the two-hander: " .. Names("WARRIOR/protection", "WARRIOR"))
+    check(Names("PALADIN/protection", "PALADIN"):find("Broadsword") == nil, "nor a Protection paladin")
+    check(Names("WARRIOR/arms", "WARRIOR") == "Heavy Broadsword", "Arms still gets it: " .. Names("WARRIOR/arms", "WARRIOR"))
+    C_Item, GetInventoryItemLink, AltGlanceDB = savedItem, savedLink, savedDB
+    local plan = ns.ParsePlanText("SO-PLAN 1 " .. ns.FolderName() .. "\nitem: Make it | why | macro=Rev; body=/startattack\\n/cast [nostance:2] Defensive Stance; Revenge\nEND 1")
+    check(plan and plan.items[1].macro == "Rev" and plan.items[1].body == "/startattack\n/cast [nostance:2] Defensive Stance; Revenge",
+        "a pasted macro keeps what comes after a semicolon: " .. tostring(plan and plan.items[1].body))
+end
+
 -- Plan gear (0.10.0): does an item meet a gear goal of the plan? For
 -- tooltips, quest rewards, loot, and other addons (CraftingMate).
 do
@@ -1266,4 +1369,62 @@ do
         L.Layout(w, 420)
         check(w.scale and w.scale <= 1, "and normal size without it")
     end
+end
+
+-- 0.13.0: SO Bridge. Without it nothing changes; with it, Copy for me
+-- leaves the report for the helper and an answer it brought is used once.
+do
+    check(not ns.HasBridge(), "no bridge: the Ask page is as before")
+    SecondOpinionBridge = { version = 1 }
+    check(not ns.HasBridge(), "a Bridge.lua with no stamp doesn't count")
+    SecondOpinionBridge = { version = 1, seen = time() - 3 * 3600 }
+    check(not ns.HasBridge(), "nor one the helper last stamped hours ago (it isn't running)")
+    SecondOpinionBridge = { version = 1, seen = time() - 60 }
+    check(ns.HasBridge(), "a fresh stamp: the helper is running")
+    local reloaded = false
+    ReloadUI = function() reloaded = true end
+    local ok = ns.BridgeCopy("line one\nline two")
+    check(ok and reloaded and SecondOpinionDB.clip.lines[2] == "line two" and SecondOpinionDB.clip.char == ns.FolderName(),
+        "Copy for me saves the report for the helper and reloads")
+    SecondOpinionPlanPaste = { [ns.FolderName()] = { at = 111, text = "Here you go.\nSO-PLAN 1 " .. ns.FolderName() .. "\nby: Bridge AI\nverdict: fine\nitem: A bridged step | why\nEND 3" } }
+    ns.Char().pastedPlan = nil
+    ns.BridgeOnLogin()
+    check(ns.Char().pastedPlan and ns.Char().pastedPlan.by == "Bridge AI", "an answer the helper brought is used at login")
+    ns.Char().pastedPlan = nil
+    ns.BridgeOnLogin()
+    check(ns.Char().pastedPlan == nil, "and only once")
+    -- Hours into a session the buttons must still be there.
+    local realTime = time
+    time = function() return realTime() + 3 * 3600 end
+    check(ns.HasBridge(), "three hours after login the helper still counts as running")
+    time = realTime
+    -- After the copy the Ask page leads with Load answer, until one came.
+    SecondOpinionDB.clipPending = nil
+    ns.BridgeCopy("x")
+    check(ns.BridgeWaiting(), "report copied: waiting for the answer")
+    ns.ShowAsk()
+    ns.AskSays("next")
+    local load, copy
+    for _, f in ipairs(Frames()) do
+        local words = f.label and f.label.GetText and f.label:GetText()
+        if words == "Load answer (reloads)" then load = f elseif words == "Copy again (reloads)" then copy = f end
+    end
+    check(load and copy and load.yRank < copy.yRank, "Y is Load answer once the report is copied")
+    ns.Char().bridgeAsked = nil
+    ns.ShowAsk()
+    check(load.yRank > copy.yRank and copy.label:GetText() == "Copy for me (reloads)", "and Copy for me before that")
+    local clicked = copy.__scripts.OnClick
+    clicked(copy)
+    check(SecondOpinionDB.clip.lines[1] == ns.ASK_PROMPT, "what to ask is copied along with the report")
+    SecondOpinionPlanPaste[ns.FolderName()].at = 222
+    ns.BridgeOnLogin()
+    check(not ns.BridgeWaiting(), "answer used: not waiting any more")
+    ns.Char().pastedPlan = nil
+    -- A whole chat: the report's example block, then the answer.
+    local example = "SO-PLAN 1 Some-One\nby: (your name, e.g. ChatGPT, Claude, Gemini)\nitem: (a step, short) | (why)\nEND (the number of lines)\n"
+    local none, why = ns.ParsePlanText(example)
+    check(none == nil and why[1]:find("your report"), "the report itself isn't taken for an answer")
+    local plan = ns.ParsePlanText(example .. "Sure!\n**SO-PLAN 1 " .. ns.FolderName() .. "**\nby: Chat AI\nverdict: ok\nEND 2")
+    check(plan and plan.by == "Chat AI", "a whole copied chat: the last block is the answer")
+    SecondOpinionBridge, SecondOpinionPlanPaste = nil, nil
 end
