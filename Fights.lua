@@ -431,7 +431,7 @@ local function FinishFight(saved)
     if ns.AddToDay then pcall(ns.AddToDay, saved) end
     if ns.AfterFightCoach then pcall(ns.AfterFightCoach, saved) end
     if SecondOpinionDB.afterFight then pcall(ns.AfterFightLine, saved) end
-    if ns.RefreshWindow then ns.RefreshWindow() end
+    if ns.RefreshWindow then ns.RefreshWindow(true) end
     -- The snapshot and saved report follow along (at most every 2 minutes).
     if ns.RefreshSoon then ns.RefreshSoon() end
 end

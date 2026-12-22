@@ -956,11 +956,24 @@ do
     check(#char.experiments == math.min(before + 1, 10) and char.experiments[#char.experiments].label:find("New talents", 1, true), "moving points does: " .. tostring(char.experiments[#char.experiments].label))
 
     -- A plan step's test survives ten newer ones.
+    local savedLabels = ns.planLabels
+    ns.planLabels = { ["Plan step test"] = true }
+    local oldPlan = ns.StartExperiment("Old plan's step", "plan", true)
     local planTest = ns.StartExperiment("Plan step test", "plan", true)
     for i = 1, 12 do ns.StartExperiment("Respec " .. i, "talents") end
-    local kept = false
-    for _, e in ipairs(char.experiments) do if e == planTest then kept = true end end
+    local kept, oldKept = false, false
+    for _, e in ipairs(char.experiments) do
+        if e == planTest then kept = true end
+        if e == oldPlan then oldKept = true end
+    end
     check(kept and #char.experiments == 10, "a plan step's test isn't trimmed by newer ones")
+    check(not oldKept, "an older plan's step is trimmed like any other")
+    -- A full list of the plan's own tests still takes a new change.
+    ns.planLabels = {}
+    for i = 1, 10 do ns.planLabels["Step " .. i] = true; ns.StartExperiment("Step " .. i, "plan", true) end
+    local mine = ns.StartExperiment("Your change at now", "checkin")
+    check(char.experiments[#char.experiments] == mine and #char.experiments == 10, "I changed something is kept even when the plan's tests fill the list")
+    ns.planLabels = savedLabels
 
     -- One idle %, one damage per second: the after-fight line and the advice agree.
     local n = ns.FightNumbers(first)
@@ -1054,6 +1067,27 @@ do
     -- Text in the block is only ever text.
     local odd = ns.ParsePlanText("SO-PLAN 1 " .. me .. "\nby: X\nitem: os.exit() | SecondOpinionChar = nil\nEND 2")
     check(odd and odd.items[1].text == "os.exit()" and type(SecondOpinionChar) == "table", "code in the block is just words")
+    -- 0.13.1: headings and numbered lines, as AIs write them.
+    local md = ns.ParsePlanText("## SO-PLAN 1 " .. me .. "\n**by:** X\n1. item: A step | why\n2) item: Another | why\n# END 3")
+    check(md and #md.items == 2, "## headings and numbered steps are read")
+    -- No name, or only the first name: taken as this character, with a note.
+    local noName = ns.ParsePlanText("SO-PLAN 1\nby: X\nitem: A step | why\nEND 2")
+    check(noName and noName.character == me, "a block with no name is for this character")
+    local realUnitName = UnitName
+    UnitName = function() return "Tester", "Wolfbane" end
+    local firstOnly, _, firstNotes = ns.ParsePlanText("SO-PLAN 1 Tester\nby: X\nitem: A step | why\nEND 2")
+    check(firstOnly and table.concat(firstNotes, " "):find("taken as Tester-Wolfbane", 1, true), "only the first name is taken, and it says so")
+    local _, otherRealm = ns.ParsePlanText("SO-PLAN 1 Tester-Darkbane\nby: X\nitem: A step | why\nEND 2")
+    check(otherRealm[1] and otherRealm[1]:find("is for Tester-Darkbane", 1, true), "the same name on another realm is still refused")
+    UnitName = realUnitName
+    -- A typo is fixed; a different spell one letter away isn't.
+    local snapNow = char.snapshot
+    char.snapshot = { spells = { "Seal of Might", "Heroic Strike", "Judgement" } }
+    local fix = { items = { { text = "a", spell = "Seal of Light" }, { text = "b", spell = "Heroic Strke" }, { text = "c", spell = "Judgment" } } }
+    ns.CheckPlanNames(fix)
+    check(fix.items[1].spell == "Seal of Light", "Seal of Light isn't changed to Seal of Might")
+    check(fix.items[2].spell == "Heroic Strike" and fix.items[3].spell == "Judgement", "real typos are still fixed")
+    char.snapshot = snapNow
 
     -- The page: paste, press Use this plan, and Results shows it.
     local before = #Frames()

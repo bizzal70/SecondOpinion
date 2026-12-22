@@ -73,6 +73,14 @@ function SOB-Paths($root) {
 
 $utf8 = New-Object Text.UTF8Encoding $false
 
+# Written whole or not at all: the game may reload at any moment, and a
+# half-written file would be an error in the game and a lost answer.
+function SOB-WriteFile($path, $text) {
+    $tmp = "$path.tmp"
+    [IO.File]::WriteAllText($tmp, $text, $utf8)
+    Move-Item -LiteralPath $tmp -Destination $path -Force
+}
+
 # The companion addon's files: Bridge.lua says the bridge is here;
 # Paste.lua carries answers. Both listed in its .toc (a new file needs one
 # game restart before the game loads it).
@@ -84,13 +92,13 @@ function SOB-EnsureFiles($plan, $seen = 0) {
     if (-not (Test-Path $plan)) { [void][IO.Directory]::CreateDirectory($plan) }
     $toc = Join-Path $plan "SecondOpinionPlan.toc"
     if (-not (Test-Path $toc)) {
-        [IO.File]::WriteAllText($toc, "## Interface: 16001`r`n## Title: SecondOpinion Plan`r`n## Notes: Your AI's answers for SecondOpinion.`r`n## Dependencies: SecondOpinion`r`n", $utf8)
+        SOB-WriteFile $toc ("## Interface: 16001`r`n## Title: SecondOpinion Plan`r`n## Notes: Your AI's answers for SecondOpinion.`r`n## Dependencies: SecondOpinion`r`n")
     }
     $bridge = Join-Path $plan "Bridge.lua"
     $want = "-- Written by SO Bridge (SecondOpinion's tools\so_bridge.ps1) while it runs on this computer.`r`nSecondOpinionBridge = { version = 1, seen = $seen }`r`n"
-    if (-not (Test-Path $bridge) -or ($seen -gt 0 -and [IO.File]::ReadAllText($bridge) -ne $want)) { [IO.File]::WriteAllText($bridge, $want, $utf8) }
+    if (-not (Test-Path $bridge) -or ($seen -gt 0 -and [IO.File]::ReadAllText($bridge) -ne $want)) { SOB-WriteFile $bridge $want }
     $paste = Join-Path $plan "Paste.lua"
-    if (-not (Test-Path $paste)) { [IO.File]::WriteAllText($paste, "SecondOpinionPlanPaste = SecondOpinionPlanPaste or {}`r`n", $utf8) }
+    if (-not (Test-Path $paste)) { SOB-WriteFile $paste "SecondOpinionPlanPaste = SecondOpinionPlanPaste or {}`r`n" }
     $lines = [IO.File]::ReadAllLines($toc)
     $add = @()
     foreach ($file in @("Bridge.lua", "Paste.lua")) { if ($lines -notcontains $file) { $add += $file } }
@@ -100,10 +108,13 @@ function SOB-EnsureFiles($plan, $seen = 0) {
 
 # SecondOpinionDB.clip from the shared saved file: @{ at; char; text } or $null.
 $script:sobFiles = $null
+$script:sobScannedAt = 0
 function SOB-ReadClip($wtf) {
     # The account-wide saved files (not the characters' own), found once:
-    # looking through every folder every 2 seconds would be wasteful.
-    if (-not $script:sobFiles) {
+    # looking through every folder every 2 seconds would be wasteful. Until
+    # the game has saved one, it looks again once a minute.
+    if (-not $script:sobFiles -and (SOB-Now) - $script:sobScannedAt -ge 60) {
+        $script:sobScannedAt = SOB-Now
         $direct = Join-Path $wtf "SavedVariables\SecondOpinion.lua"
         if (Test-Path $direct) { $script:sobFiles = @($direct) } else {
             $script:sobFiles = @(Get-ChildItem -Path $wtf -Filter "SecondOpinion.lua" -Recurse -File -ErrorAction SilentlyContinue |
@@ -114,14 +125,18 @@ function SOB-ReadClip($wtf) {
     $file = $script:sobFiles | ForEach-Object { Get-Item -LiteralPath $_ -ErrorAction SilentlyContinue } |
         Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
     if (-not $file) { return $null }
-    if ($script:sobSeenWrite -eq "$($file.FullName)|$($file.LastWriteTimeUtc.Ticks)") { return $null }
-    $script:sobSeenWrite = "$($file.FullName)|$($file.LastWriteTimeUtc.Ticks)"
+    $stamp = "$($file.FullName)|$($file.LastWriteTimeUtc.Ticks)"
+    if ($script:sobSeenWrite -eq $stamp) { return $null }
+    # Read before it's marked as read: while the game still writes it, the
+    # read fails and the next look tries again.
+    try { $all = [IO.File]::ReadAllLines($file.FullName, [Text.Encoding]::UTF8) } catch { return $null }
+    $script:sobSeenWrite = $stamp
     # The saved file has no indentation: braces are counted.
     $depth, $clipDepth, $linesDepth = 0, -1, -1
     $at, $char = 0, $null
     $text = New-Object System.Collections.Generic.List[string]
     $found = $false
-    foreach ($l in [IO.File]::ReadAllLines($file.FullName, [Text.Encoding]::UTF8)) {
+    foreach ($l in $all) {
         $opens = $l -match '\{\s*$'
         $closes = $l -match '^\s*\},?\s*(-- \[\d+\])?\s*$'
         if ($clipDepth -lt 0) {
@@ -174,7 +189,7 @@ function SOB-WriteAnswer($plan, $char, $text) {
     $lua = "-- Your AI's answer, brought in by SO Bridge from the clipboard. SecondOpinion reads it at the next reload.`n" +
         "SecondOpinionPlanPaste = SecondOpinionPlanPaste or {}`n" +
         "SecondOpinionPlanPaste[`"$name`"] = { at = $(SOB-Now), text = [$eq[`n$body`n]$eq] }`n"
-    [IO.File]::WriteAllText((Join-Path $plan "Paste.lua"), $lua, $utf8)
+    SOB-WriteFile (Join-Path $plan "Paste.lua") $lua
 }
 
 # One look: call it every couple of seconds. Returns what it did, or "".
@@ -193,15 +208,25 @@ function Step-SOBridge($root) {
     $did = ""
     $clip = SOB-ReadClip $paths.wtf
     if ($clip -and $clip.at -gt $state.clipAt) {
-        $state.clipAt = $clip.at
+        $copied = $true
         if ($now - $clip.at -lt 600 -and (SOB-WowRunning)) {
-            Set-Clipboard -Value $clip.text
-            $state.copiedHash = SOB-Hash $clip.text
-            $state.armedUntil = $now + 2 * 3600
-            $state.char = $clip.char
-            $did = "report for $($clip.char) put on the clipboard"
+            # Another program can hold the clipboard for a moment.
+            $copied = $false
+            foreach ($try in 1..3) {
+                try { Set-Clipboard -Value $clip.text -ErrorAction Stop; $copied = $true; break } catch { Start-Sleep -Milliseconds 300 }
+            }
+            if ($copied) {
+                $state.copiedHash = SOB-Hash $clip.text
+                $state.armedUntil = $now + 2 * 3600
+                $state.char = $clip.char
+                $did = "report for $($clip.char) put on the clipboard"
+            } else {
+                # Not done: the next look reads the file again and retries.
+                $script:sobSeenWrite = $null
+                $did = "couldn't put the report on the clipboard (another program has it): trying again"
+            }
         }
-        SOB-SaveState
+        if ($copied) { $state.clipAt = $clip.at; SOB-SaveState }
     }
     if ($now -lt $state.armedUntil) {
         $board = $null
@@ -210,7 +235,7 @@ function Step-SOBridge($root) {
             $hash = SOB-Hash $board
             if ($hash -ne $state.copiedHash -and $hash -ne $state.answerHash) {
                 $char = $state.char
-                if (-not $char -and $board -match '(?m)^\s*SO-PLAN\s+\d+\s+(\S+)') { $char = $matches[1] }
+                if (-not $char -and $board -match '(?m)^[^\w\r\n]*SO-PLAN\s+\d+\s+(\S+)') { $char = $matches[1] }
                 if ($char) {
                     SOB-WriteAnswer $paths.plan $char $board
                     $state.answerHash = $hash

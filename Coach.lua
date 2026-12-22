@@ -217,6 +217,11 @@ function ns.PlanState()
     -- An experiment in the plan starts by itself the first time it's seen.
     -- A watched step (no check) does too. Its count shows on the row.
     local counts
+    ns.planLabels = {}
+    for _, entry in ipairs(items) do
+        local label = ns.PlanWatch(entry.item)
+        if label then ns.planLabels[label] = true end
+    end
     for _, entry in ipairs(items) do
         local label = ns.PlanWatch(entry.item)
         if label then
@@ -265,13 +270,17 @@ function ns.StartExperiment(label, kind, once)
     end
     local e = { label = label, kind = kind, from = LastFightId(), started = date("%Y-%m-%d %H:%M") }
     table.insert(char.experiments, e)
-    -- Keep the newest 10. A plan step's experiment goes last: its verdict
-    -- is what ticks the step, so losing it would un-tick the step and
-    -- start the 15 fights over.
+    -- Keep the newest 10. The current plan's steps go last: their verdict
+    -- is what ticks a step, so losing one would un-tick it and start the 15
+    -- fights over. Old plans' steps go first, and the new one never.
+    local keep = ns.planLabels or {}
     while #char.experiments > 10 do
-        local drop = 1
+        local drop
         for i, x in ipairs(char.experiments) do
-            if x.kind ~= "plan" then drop = i; break end
+            if x ~= e and not (x.kind == "plan" and keep[x.label]) then drop = i; break end
+        end
+        if not drop then
+            for i, x in ipairs(char.experiments) do if x ~= e then drop = i; break end end
         end
         table.remove(char.experiments, drop)
     end

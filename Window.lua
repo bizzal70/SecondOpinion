@@ -707,10 +707,24 @@ function Refresh(noSnap)
     ShowDetails()
 
     local char = ns.Char()
-    window.foot.hint:SetText(char.lastAskTime and ("Last change marked: " .. char.lastAskTime) or "No change marked yet: showing every fight so far.")
+    local label = Period()
+    for _, p in ipairs(ns.PERIODS) do if p.key == label then label = p.label end end
+    window.foot.hint:SetText(char.lastAskTime and ("Last change marked: " .. char.lastAskTime .. ". Showing: " .. label .. ".")
+        or ("Showing: " .. label .. ". No change marked yet."))
 end
-ns.RefreshWindow = function()
-    if window and window:IsShown() then pcall(Refresh) end
+-- afterFight: a fight just ended. Its fight doesn't change the snapshot
+-- (that follows every 2 minutes), and the list waits a frame so the kill
+-- itself stays smooth.
+ns.RefreshWindow = function(afterFight)
+    if window and window:IsShown() then
+        if afterFight and C_Timer then
+            C_Timer.After(0, function()
+                if window and window:IsShown() then pcall(Refresh, true) end
+            end)
+        else
+            pcall(Refresh, afterFight)
+        end
+    end
     if ns.UpdateMinimapButton then ns.UpdateMinimapButton() end
 end
 
@@ -879,7 +893,7 @@ local function BuildPaste()
         C_Timer.After(0.4, function()
             if mine ~= typed or not pasteCover:IsShown() then return end
             local text = self:GetText() or ""
-            if text:find("SO%-PLAN%s+%d") and text:find("\n[^%w\n]*END%s+%d") and ns.ParsePlanText(text) then
+            if text:find("SO%-PLAN%s+%d") and text:find("\n[^%w\n]*END%f[%A]") and ns.ParsePlanText(text) then
                 self:ClearFocus()
                 ns.Try("use the pasted answer", Use)
             end
@@ -1147,7 +1161,7 @@ local function Create()
             ns.CheckIn()
             undoUntil = now + 60
             checkButton:SetLabel("Undo")
-            L.SetNotice(window, "Marked. Play 15 fights and SecondOpinion will tell you if it helped (under Did it help?).", nil, nil, false)
+            L.SetNotice(window, "Marked. Play 15 fights and SecondOpinion will tell you if it helped (a 'Did it help?' row shows in the list).", nil, nil, false)
             ns.Print("change marked: play 15 fights and SecondOpinion will tell you if it helped. Press Undo within a minute to take it back.")
             C_Timer.After(60, function()
                 if (GetTime and GetTime() or 0) >= undoUntil then checkButton:SetLabel("I changed something") end

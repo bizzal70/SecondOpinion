@@ -16,6 +16,8 @@ It uses whichever clipboard tool is there: KDE's own (the Steam Deck's
 Desktop Mode), wl-clipboard, xclip or xsel.
 """
 import hashlib
+import json
+import os
 import pathlib
 import re
 import shutil
@@ -28,6 +30,16 @@ FRESH = 600           # a request older than this is left alone
 STAMP_EVERY = 1800    # the game counts the helper as running for 40 minutes
 START = re.compile(r"^[^\w\n]*SO-PLAN\s+\d", re.M)
 FINISH = re.compile(r"^[^\w\n]*END\b", re.M)
+
+STATE = pathlib.Path(os.environ.get("XDG_STATE_HOME") or pathlib.Path.home() / ".local" / "state") / "so-bridge.json"
+
+
+def write_whole(path, text):
+    """Written whole or not at all: the game may reload at any moment."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
 
 TOC = """## Interface: 16001
 ## Title: SecondOpinion Plan
@@ -152,6 +164,25 @@ class Bridge:
         self.stamped, self.seen_write = 0, None
         self.clip_at, self.armed_until, self.char = 0, 0, None
         self.known = set()      # texts already dealt with
+        self.load_state()
+
+    # Kept between runs: started again, it mustn't put an old report back
+    # over an answer you've copied.
+    def load_state(self):
+        try:
+            saved = json.loads(STATE.read_text(encoding="utf-8"))
+            self.clip_at, self.armed_until = int(saved.get("clip_at", 0)), int(saved.get("armed_until", 0))
+            self.char, self.known = saved.get("char"), set(saved.get("known", []))
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+
+    def save_state(self):
+        try:
+            STATE.parent.mkdir(parents=True, exist_ok=True)
+            STATE.write_text(json.dumps({"clip_at": self.clip_at, "armed_until": self.armed_until,
+                                         "char": self.char, "known": sorted(self.known)[-20:]}), encoding="utf-8")
+        except OSError:
+            pass
 
     def ensure_files(self, stamp):
         self.plan.mkdir(exist_ok=True)
@@ -159,14 +190,14 @@ class Bridge:
         listed = toc.read_text(encoding="utf-8") if toc.exists() else TOC
         missing = [name for name in ("Bridge.lua", "Paste.lua") if name not in listed.split()]
         if missing or not toc.exists():
-            toc.write_text(listed.rstrip("\n") + "\n" + "".join(name + "\n" for name in missing), encoding="utf-8")
+            write_whole(toc, listed.rstrip("\n") + "\n" + "".join(name + "\n" for name in missing))
         paste = self.plan / "Paste.lua"
         if not paste.exists():
-            paste.write_text("SecondOpinionPlanPaste = SecondOpinionPlanPaste or {}\n", encoding="utf-8")
+            write_whole(paste, "SecondOpinionPlanPaste = SecondOpinionPlanPaste or {}\n")
         if stamp or not (self.plan / "Bridge.lua").exists():
-            (self.plan / "Bridge.lua").write_text(
-                "-- Written by SO Bridge while it runs on this computer.\n"
-                f"SecondOpinionBridge = {{ version = 1, seen = {stamp} }}\n", encoding="utf-8")
+            write_whole(self.plan / "Bridge.lua",
+                        "-- Written by SO Bridge while it runs on this computer.\n"
+                        f"SecondOpinionBridge = {{ version = 1, seen = {stamp} }}\n")
 
     def saved_file(self):
         found = (self.folder / "WTF" / "Account").glob("*/SavedVariables/SecondOpinion.lua")
@@ -178,10 +209,10 @@ class Bridge:
             level += 1
         eq = "=" * level
         name = self.char.replace("\\", "\\\\").replace('"', '\\"')
-        (self.plan / "Paste.lua").write_text(
-            "-- Your AI's answer, brought in by SO Bridge from the clipboard.\n"
-            "SecondOpinionPlanPaste = SecondOpinionPlanPaste or {}\n"
-            f'SecondOpinionPlanPaste["{name}"] = {{ at = {now}, text = [{eq}[\n{text}\n]{eq}] }}\n', encoding="utf-8")
+        write_whole(self.plan / "Paste.lua",
+                    "-- Your AI's answer, brought in by SO Bridge from the clipboard.\n"
+                    "SecondOpinionPlanPaste = SecondOpinionPlanPaste or {}\n"
+                    f'SecondOpinionPlanPaste["{name}"] = {{ at = {now}, text = [{eq}[\n{text}\n]{eq}] }}\n')
 
     def step(self):
         """One look. Returns what it did, or ""."""
@@ -199,19 +230,25 @@ class Bridge:
             clip = read_clip(path)
             self.seen_write = written
             if clip and clip[0] > self.clip_at:
-                self.clip_at = clip[0]
+                copied = True
                 if running and now - clip[0] < FRESH:
-                    if self.clipboard.write(clip[2]):
+                    copied = self.clipboard.write(clip[2])
+                    if copied:
                         self.known.add(digest(clip[2]))
                         self.char, self.armed_until = clip[1], now + ARMED
                         did = f"report for {self.char} put on the clipboard"
                     else:
-                        did = "couldn't put the report on the clipboard"
+                        self.seen_write = None      # the next look tries again
+                        did = "couldn't put the report on the clipboard: trying again"
+                if copied:
+                    self.clip_at = clip[0]
+                    self.save_state()
         if now < self.armed_until:
             text = self.clipboard.read()
             if is_answer(text) and digest(text) not in self.known:
                 self.write_answer(text, now)
                 self.known.add(digest(text))
+                self.save_state()
                 did = f"answer for {self.char} is ready: press Load answer in the game"
         return did
 

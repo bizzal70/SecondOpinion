@@ -1,5 +1,14 @@
 # SecondOpinion
 
+## 0.13.1
+
+- Smoother kills with the window open: after a fight the list waits a frame and no longer retakes your character's snapshot (that still follows every 2 minutes).
+- "I changed something" always counts now. With many plan steps under test, a new change could be dropped the moment it was marked. Old plans' steps make room first; the current plan's steps stay.
+- Answers in more shapes are read: "## SO-PLAN", "# END", and numbered steps ("1. item:"). A block with no name, or only your first name, is taken as yours (with a note); the same name on another realm is still refused.
+- Spelling fixes are careful: "Judgment" still becomes Judgement, but "Seal of Light" is no longer changed to Seal of Might.
+- The footer says which fights you're looking at.
+- SO Bridge helpers (PC and Steam Deck): a report is never lost when the game is still writing its file or another program holds the clipboard (it tries again); files are written whole, so Load answer never reads half of one; the PC helper no longer searches the WoW folder every 2 seconds before SecondOpinion's first save; the Deck helper remembers what it did when started again, so it won't put an old report over an answer you've copied.
+
 ## 0.13.0
 
 - **Ask your AI without a keyboard.** With the small SO Bridge helper running beside the game, **Copy for me** puts your report on the clipboard and **Load answer** brings your AI's answer back. The window reopens with the next step on Y. The helper is free on SecondOpinion's GitHub page (README, "SO Bridge"): Windows, and a first version for Steam Deck and Linux that hasn't been tried on a Deck yet. Restart the game once for this update.

@@ -30,7 +30,9 @@ ns.PLAN_BLOCK_FORMAT = 1
 local function Clean(line)
     line = line:gsub("\r", "")
     line = line:gsub("^%s+", ""):gsub("%s+$", "")
+    line = line:gsub("^#+%s*", "")             -- "## SO-PLAN", "# END"
     line = line:gsub("^[%-%*>]+%s+", "")      -- "- ", "* ", "> "
+    line = line:gsub("^%d+[%.%)]%s+", "")     -- "1. item:", "2) item:"
     line = line:gsub("^`+", ""):gsub("`+$", "")
     line = line:gsub("^%*%*(.-)%*%*", "%1")   -- **by:** -> by:
     line = line:gsub("^%s+", ""):gsub("%s+$", "")
@@ -109,16 +111,35 @@ local function Distance(a, b)
     return previous[#b]
 end
 
+local function Words(name)
+    local out = {}
+    for word in tostring(name or ""):lower():gmatch("%w+") do out[#out + 1] = word end
+    return out
+end
+
+-- A typo, not a different name: "Judgment" is Judgement, but "Seal of
+-- Light" isn't "Seal of Might" (one letter apart, a whole other spell).
+-- Each changed word keeps its first letter, and short names allow one slip.
+local function Typo(name, candidate, d)
+    if #Plain(name) < 8 and d > 1 then return false end
+    local a, b = Words(name), Words(candidate)
+    if #a ~= #b then return d <= 1 end
+    for i = 1, #a do
+        if a[i] ~= b[i] and a[i]:sub(1, 1) ~= b[i]:sub(1, 1) then return false end
+    end
+    return true
+end
+
 -- The closest of some names to a name: exact (ignoring case and
--- punctuation), else within 2 letters. Returns the name and whether it's
--- exact.
+-- punctuation), else a typo of it (within 2 letters). Returns the name and
+-- whether it's exact.
 local function Closest(name, names)
     local want, best, bestD = Plain(name), nil, 3
     for _, candidate in ipairs(names) do
         local plain = Plain(candidate)
         if plain == want then return candidate, true end
         local d = Distance(want, plain)
-        if d < bestD then best, bestD = candidate, d end
+        if d < bestD and Typo(name, candidate, d) then best, bestD = candidate, d end
     end
     return best, false
 end
@@ -181,9 +202,9 @@ function ns.ParsePlanText(text)
     for raw in (text .. "\n"):gmatch("(.-)\n") do
         local line = Clean(raw)
         if not plan then
-            local version, who = line:match("^SO%-PLAN%s+(%d+)%s+(.-)%s*$")
+            local version, who = line:match("^SO%-PLAN%s+(%d+)%s*(.-)%s*$")
             if version then
-                plan = { format = tonumber(version), character = who, items = {}, read = { top = {} } }
+                plan = { format = tonumber(version), character = who ~= "" and who or nil, items = {}, read = { top = {} } }
                 counted = 0
             end
         elseif line:match("^END%f[%A]") then
@@ -228,7 +249,12 @@ function ns.ParsePlanText(text)
         notes[#notes + 1] = "This plan was written for a newer SecondOpinion: update it to see everything."
     end
     local me = ns.FolderName()
-    if plan.character and Plain(plan.character) ~= Plain(me) then
+    -- "Bizzal" for Bizzal-Wolfbane is an AI's slip, not another character
+    -- (but Bizzal-Darkbane is another one).
+    local bare = plan.character and not plan.character:find("[%-%s]")
+    if bare and Plain(plan.character) ~= Plain(me) and Plain(plan.character) == Plain(me:match("^[^%-]+")) then
+        notes[#notes + 1] = ("Your AI wrote %s: taken as %s."):format(plan.character, me)
+    elseif plan.character and Plain(plan.character) ~= Plain(me) then
         problems[#problems + 1] = ("This plan is for %s, and you're playing %s. Paste it on that character, or ask your AI for one for %s."):format(plan.character, me, me)
     end
     plan.character = me
