@@ -1462,3 +1462,49 @@ do
     check(plan and plan.by == "Chat AI", "a whole copied chat: the last block is the answer")
     SecondOpinionBridge, SecondOpinionPlanPaste = nil, nil
 end
+
+-- 0.14.0: SecondOpinion's own plan, no AI needed.
+do
+    local char = ns.Char()
+    char.pastedPlan, SecondOpinionPlan = nil, nil
+    for _ = 1, 4 do Fight({ idle = 8 }) end
+    Fight({ die = true }); Fight({ die = true })
+    RunAfters()
+    check(#(char.fights or {}) >= 3, "there are fights to plan from")
+    local plan, why = ns.UseOwnPlan()
+    check(plan, "SecondOpinion makes a plan by itself: " .. tostring(why))
+    check(plan.by == "SecondOpinion" and plan.own and #plan.items >= 1 and #plan.items <= 5, "up to 5 steps, by SecondOpinion")
+    local whys = true
+    for _, item in ipairs(plan.items) do if not (item.text ~= "" and item.why and item.why ~= "") then whys = false end end
+    check(whys, "every step says why")
+    check(plan.read and plan.read.verdict and plan.read.verdict:find("fights:", 1, true), "with a read for Results, from the same numbers")
+    check(ns.Plan() == plan, "it's the plan in use")
+    -- It reads back as a plan an AI could have written.
+    for _, item in ipairs(plan.items) do
+        check(ns.PlanWatch(item) or item.talent or item.spell or item.slot, "a step SecondOpinion can tick: " .. item.text)
+    end
+    ns.ToggleWindow(true)
+    ns.RefreshWindow()
+    check(AllTexts():find("made by SecondOpinion", 1, true), "the list says where the plan came from")
+    -- A step ticking is said in chat, once; steps done at the start aren't news.
+    table.insert(plan.items, { text = "Reach level 99", why = "test", level = 99 })
+    ns.PlanProgress()
+    local before = #PRINTED
+    ns.PlanProgress()
+    check(#PRINTED == before, "nothing new, nothing said")
+    local level = char.snapshot.level
+    char.snapshot.level = 99
+    ns.PlanProgress()
+    check(table.concat(PRINTED, " ", before + 1):find("plan step done:|r Reach level 99", 1, true), "a step that ticks is said in chat")
+    before = #PRINTED
+    ns.PlanProgress()
+    check(#PRINTED == before, "and only once")
+    char.snapshot.level = level
+    -- Too few fights: it says so instead.
+    local fights = char.fights
+    char.fights = { fights[#fights] }
+    local none, words = ns.OwnPlan()
+    check(none == nil and words:find("3", 1, true), "with too few fights it says to play a few more")
+    char.fights = fights
+    check(SlashCmdList and true, "done")
+end

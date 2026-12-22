@@ -18,6 +18,7 @@ Then repeat. Your AI sees your last 30 days each time, so it can tell you what's
 1. Install it and **start the game**. (After an update that adds files, quit and start again once: a /reload isn't enough.)
 2. Fight a few enemies.
 3. Click the **spyglass by the minimap**, or type `/so`. With fewer than 3 fights, the window shows a short "Getting started" guide. After that it shows what to fix first.
+4. **No AI? No problem.** Pick **Get a plan from SecondOpinion** in the list (or type `/so plan`). You get up to 5 steps from your last 20 fights (talents to take, gear to wear, a spell to put on a bar, habits it watches for 15 fights), each with why. They tick themselves as you play, with a line in chat when one does.
 
 ## Talk to your AI (any AI chat works)
 
@@ -111,6 +112,7 @@ Start it before the game (the first time, restart the game). Then:
 |---|---|
 | `/so` | Open the window |
 | `/so ask` | Your report, to give your AI |
+| `/so plan` | A plan from SecondOpinion itself, no AI needed |
 | `/so paste` | Paste your AI's answer back |
 | `/so results` | Your AI's read and plan beside SecondOpinion's numbers |
 | `/so change` | Mark a change, to see if it helps (`/so checkin` works too) |

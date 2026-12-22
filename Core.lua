@@ -272,6 +272,10 @@ SlashCmdList.SECONDOPINION = function(msg)
         ns.CheckIn()
         ns.Print("change marked: play 15 fights and SecondOpinion will tell you if it helped.")
         if ns.RefreshWindow then ns.RefreshWindow() end
+    elseif msg == "plan" then
+        local plan, why = ns.UseOwnPlan()
+        ns.Print(plan and ("your plan: %d steps, ticked as you play. /so shows them."):format(#plan.items) or why)
+        if ns.RefreshWindow then ns.RefreshWindow() end
     elseif msg == "results" then
         if ns.ShowResults then ns.ShowResults() end
     elseif msg == "paste" then

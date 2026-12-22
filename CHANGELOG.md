@@ -1,5 +1,12 @@
 # SecondOpinion
 
+## 0.14.0
+
+- **A plan with no AI needed.** Pick "Get a plan from SecondOpinion" in the list (or type /so plan): up to 5 steps from your last 20 fights (talents to take, gear to wear, a spell to put on a bar, and habits it watches for 15 fights), each with why, ticked as you play, with a read on the Results page. When it's all done, "Get the next plan" is there. An AI's answer pasted later replaces it, and the AI sees how it went.
+- **Your plan while you play.** A chat line when a step ticks ("plan step done: ... (2 of 4)"), and how a watched habit is going at 5 and 10 of 15 fights.
+- Getting started stays at the top until your first plan arrives.
+- Notices stay up longer (12 to 15 seconds), easier to read on a handheld.
+
 ## 0.13.1
 
 - Smoother kills with the window open: after a fight the list waits a frame and no longer retakes your character's snapshot (that still follows every 2 minutes).

@@ -2,7 +2,7 @@
 ## Title: SecondOpinion
 ## Notes: Coaches you from your fights. Give its report to your own AI (ChatGPT, Claude...), paste the answer back, and see if your changes help. Type /so.
 ## Author: bizzal70
-## Version: 0.13.1
+## Version: 0.14.0
 ## SavedVariables: SecondOpinionDB
 ## SavedVariablesPerCharacter: SecondOpinionReport, SecondOpinionChar
 ## AddonCompartmentFunc: SecondOpinion_OnAddonCompartmentClick
@@ -26,6 +26,7 @@ PlanGear.lua
 Paste.lua
 Bridge.lua
 Analysis.lua
+OwnPlan.lua
 Look.lua
 Window.lua
 Results.lua

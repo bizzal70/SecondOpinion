@@ -511,9 +511,16 @@ local function InfoFor(item)
         else how = "SecondOpinion ticks this by itself when it sees it done in the game." end
         return { title = it.text, sub = "Your plan" .. (item.plan.by and (" · from " .. tostring(item.plan.by)) or ""),
             saw = it.why, sawHead = "Why", todo = how, todoHead = "How", colour = item.entry.done and L.GREEN or nil }
+    elseif item.kind == "ownplan" then
+        return { title = item.next and "Plan finished: get the next one" or "Get a plan from SecondOpinion",
+            sub = "No AI needed",
+            saw = "SecondOpinion turns what it sees in your last 20 fights into up to 5 steps that tick themselves: talents to take, gear to wear, spells to put on a bar, and habits it watches for 15 fights.",
+            sawHead = "What you get",
+            todo = "Press again (A on a controller) to make it. Want a deeper read? Ask my AI any time: its answer replaces this plan, and it sees how this one went.",
+            todoHead = "How", colour = L.GREEN }
     elseif item.kind == "start" then
         return { title = "Getting started", saw = "SecondOpinion records every fight by itself: what you cast and when, what failed and why, the game's damage meter, and any death. Its own advice shows in this list as you play.",
-            todo = "1. Fight a few enemies, then come back here.\n2. Press Ask my AI, then Copy, and paste the report into a chat with any AI (ChatGPT, Claude, Gemini).\n3. Copy its answer and press Paste my AI's answer: its plan shows in this list and ticks itself off, and its read is under Results.\n4. Changed something? Press I changed something. After 15 fights, SecondOpinion says if it helped." }
+            todo = "1. Fight a few enemies, then come back here.\n2. Get a plan: pick Get a plan from SecondOpinion in this list (no AI needed), or press Ask my AI, then Copy, and paste the report into a chat with any AI (ChatGPT, Claude, Gemini).\n3. Copy its answer and press Paste my AI's answer: its plan shows in this list and ticks itself off, and its read is under Results.\n4. Changed something? Press I changed something. After 15 fights, SecondOpinion says if it helped." }
     end
     return item.info
 end
@@ -540,6 +547,12 @@ local function Fill(row, item)
         if entry.done then row.name:SetTextColor(L.GREEN[1], L.GREEN[2], L.GREEN[3]) else row.name:SetTextColor(1, 1, 1) end
         row.desc:SetText(entry.done and "done" or (entry.item.macro and entry.item.body) and "press again to make the macro"
             or entry.watch and ("watching: %d of %d fights"):format(entry.watch, ns.EXPERIMENT_FIGHTS) or "ticks itself")
+        row.status:SetText("")
+    elseif item.kind == "ownplan" then
+        row.icon:SetTexture(PLAN_TODO)
+        row.name:SetText(item.next and "Get the next plan" or "Get a plan from SecondOpinion")
+        row.name:SetTextColor(L.GREEN[1], L.GREEN[2], L.GREEN[3])
+        row.desc:SetText("press again to make it: no AI needed")
         row.status:SetText("")
     elseif item.kind == "finding" then
         local f = item.finding
@@ -588,7 +601,15 @@ local function Choose(item)
         else
             L.SetNotice(window, "SecondOpinion ticks this itself when it sees it done in the game.", nil, nil, false)
         end
-        if C_Timer then C_Timer.After(5, function() if window:IsShown() then L.SetNotice(window, nil) end end) end
+        if C_Timer then C_Timer.After(12, function() if window:IsShown() then L.SetNotice(window, nil) end end) end
+        Refresh()
+        return
+    end
+    if item and item.kind == "ownplan" and chosen and chosen.key == item.key then
+        local plan, why = ns.UseOwnPlan()
+        L.SetNotice(window, plan and ("Your plan: %d steps. They tick themselves as you play; Results has the read."):format(#plan.items) or why, nil, nil, not plan)
+        if C_Timer then C_Timer.After(15, function() if window:IsShown() then L.SetNotice(window, nil) end end) end
+        chosen = nil
         Refresh()
         return
     end
@@ -632,16 +653,25 @@ function Refresh(noSnap)
         -- Where the plan in use came from, so a new paste is plain to see.
         local from = ""
         local pasted = type(plan.plan) == "table" and type(plan.plan.pasted) == "string" and plan.plan.pasted
-        if pasted and ns.Char().planFrom ~= "file" then
+        if plan.plan.own and ns.Char().planFrom ~= "file" then
+            from = ", made by SecondOpinion"
+        elseif pasted and ns.Char().planFrom ~= "file" then
             local day, time = pasted:match("^(%d+%-%d+%-%d+) (%d+:%d+)")
             from = ", pasted " .. (day == date("%Y-%m-%d") and time or pasted)
         elseif type(plan.plan) == "table" and plan.plan ~= ns.Char().pastedPlan then
             from = ", from the plan file"
         end
+        if plan.done == #plan.items then items[#items + 1] = { kind = "ownplan", key = "ownplan", next = true } end
         Section(("Your plan (%d of %d done%s)"):format(plan.done, #plan.items, from), items)
     end
-    -- New here (fewer than 3 fights ever): how it works comes first.
-    if #(ns.Char().fights or {}) < 3 then Section("Getting started", { { kind = "start", key = "start" } }) end
+    -- New here: how it works comes first, until the first plan arrives,
+    -- with SecondOpinion's own plan one press away.
+    local hasPlan = okPlan and plan and (#plan.items > 0 or plan.plan.read)
+    if #(ns.Char().fights or {}) < 3 or not hasPlan then
+        local start = { { kind = "start", key = "start" } }
+        if #(ns.Char().fights or {}) >= 3 then start[2] = { kind = "ownplan", key = "ownplan" } end
+        Section("Getting started", start)
+    end
     Section("Fix first", groups.fix)
     Section("Worth doing", groups.worth)
     Section("Going well", groups.good)
@@ -879,7 +909,7 @@ local function BuildPaste()
         local steps = #(plan.items or {})
         L.SetNotice(window, ("Got it: %d step%s from %s%s. Kept at your next /reload or logout."):format(steps, steps == 1 and "" or "s", tostring(plan.by),
             #(notes or {}) > 0 and (" (" .. #notes .. " note" .. (#notes == 1 and "" or "s") .. " in chat)") or ""), nil, nil, false)
-        C_Timer.After(8, function() if window:IsShown() then L.SetNotice(window, nil) end end)
+        C_Timer.After(15, function() if window:IsShown() then L.SetNotice(window, nil) end end)
         ns.Print(("plan from %s pasted: %d steps. /so results shows it."):format(tostring(plan.by), steps))
     end
     local use = L.Button(pasteCover, "Use this plan", Use, "go", 140, 30)
@@ -996,6 +1026,8 @@ ns.HELP_TEXT = table.concat({
     Y .. "How SecondOpinion and your AI work together|r",
     "",
     Y .. "1. Play.|r Every fight is recorded by itself: what you pressed and when, what failed, the damage meter and any death. Its own advice shows in the list (Fix first, Worth doing, Going well).",
+    "",
+    Y .. "No AI?|r Pick Get a plan from SecondOpinion in the list (or type /so plan): up to 5 steps from your own fights, ticked as you play.",
     "",
     Y .. "2. Ask my AI.|r Press Copy, then Ctrl+C, and paste it into any AI chat (ChatGPT, Claude, Gemini...). Say: \"" .. tostring(ns.ASK_PROMPT) .. "\" On a phone or a free chat, press Short version first. An AI app that reads files on your computer? Press Save (reloads) and give it the file instead.",
     "",
@@ -1170,7 +1202,7 @@ local function Create()
         SecondOpinionDB.period = "checkin"
         chosen = nil
         Refresh()
-        C_Timer.After(5, function() if window:IsShown() then L.SetNotice(window, nil); Refresh() end end)
+        C_Timer.After(12, function() if window:IsShown() then L.SetNotice(window, nil); Refresh() end end)
     end, nil, 130, 34)
     checkButton:SetPoint("LEFT", askButton, "RIGHT", L.GAP, 0)
     if checkButton.HookScript then
