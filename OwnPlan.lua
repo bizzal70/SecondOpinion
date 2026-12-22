@@ -120,6 +120,7 @@ function ns.UseOwnPlan()
     local plan, why = ns.OwnPlan()
     if not plan then return nil, why end
     local char = ns.Char()
+    pcall(ns.ArchivePlan, ns.Plan(), plan)
     char.pastedPlan = plan
     char.planFrom = "paste"
     char.planDoneSeen, char.planSeenKey = nil, nil

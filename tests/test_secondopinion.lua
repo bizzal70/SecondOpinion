@@ -243,8 +243,16 @@ check(report:find("To the AI reading this", 1, true) < report:find("## How am I 
 check(report:find("## Talent build check", 1, true), "the report has the talent build check")
 check(report:find("## Last 30 days", 1, true) and report:find("- " .. os.date("%Y-%m-%d") .. ": level 24, ", 1, true), "the report has today in the 30-day history")
 check(report:find("Everything it looked for could be read", 1, true) or report:find("## What SecondOpinion could read", 1, true), "what couldn't be read is listed")
-check(AllTexts():find("press |cffffd100Copy|r and paste it into a chat", 1, true), "Ask my AI says how to copy it")
-check(AllTexts():find(ns.ASK_PROMPT, 1, true) and ns.ASK_PROMPT:find("SO-PLAN", 1, true), "Ask my AI gives the one prompt, which asks for the SO-PLAN block")
+check(AllTexts():find("|cffffd100Copy|r and paste it into any AI chat", 1, true), "Ask my AI says how to copy it")
+check(not Button("^Save %(reloads%)$").__shown and Button("^Copy$").__shown, "the page leads with Copy; Save waits under Other ways")
+check(not AllTexts():find("WTF\\Account", 1, true), "and the file path isn't on the first page")
+Button("^Other ways$").__scripts.OnClick(Button("^Other ways$"))
+check(Button("^Save %(reloads%)$").__shown, "Other ways shows Save")
+local promptOnTop = false
+for _, f in ipairs(Frames()) do
+    if f.__scripts and f.__scripts.OnEscapePressed and f.GetText and tostring(f:GetText()):sub(1, #ns.ASK_PROMPT) == ns.ASK_PROMPT then promptOnTop = true end
+end
+check(promptOnTop and ns.ASK_PROMPT:find("SO-PLAN", 1, true), "what to ask is at the top of the report to copy, and asks for the SO-PLAN block")
 check(AllTexts():find("Save (reloads)", 1, true), "Ask my AI has the Save button, which says it reloads")
 check(Button("^Paste my AI's answer$") ~= nil, "and a way to paste the answer back")
 check(SecondOpinionDB.reportPeriod == "checkin", "the saved file holds the period asked about")
@@ -1168,7 +1176,7 @@ do
 
     ns.OpenHelp()
     local t = AllTexts()
-    check(t:find("How SecondOpinion and your AI work together", 1, true) and t:find("On a controller", 1, true) and t:find(ns.ASK_PROMPT, 1, true), "the Help page explains the loop and the controller")
+    check(t:find("How SecondOpinion and your AI work together", 1, true) and t:find("On a controller", 1, true) and t:find("what to ask is at the top", 1, true), "the Help page explains the loop and the controller")
     check(Button("^Help$") ~= nil, "Help is in the title bar")
     local helpText
     for _, r in ipairs(regions) do if r.__text and r.__text:find("How SecondOpinion and your AI work together", 1, true) then helpText = r end end
@@ -1507,4 +1515,34 @@ do
     check(none == nil and words:find("3", 1, true), "with too few fights it says to play a few more")
     char.fights = fights
     check(SlashCmdList and true, "done")
+end
+
+-- 0.15.0: past plans, kept with how each went.
+do
+    local char = ns.Char()
+    char.planHistory = nil
+    local me = ns.FolderName()
+    local function Answer(by, summary)
+        return table.concat({ "SO-PLAN 1 " .. me, "by: " .. by, "written: 2026-12-20", "summary: " .. summary,
+            "verdict: Fine.", "item: Reach level 2 | test | level=2", "item: Reach level 99 | test | level=99", "END 6" }, "\n")
+    end
+    ns.UsePastedAnswer(Answer("First AI", "Plan one"))
+    check(char.planHistory and #char.planHistory >= 1, "the plan it replaced is kept")
+    ns.UsePastedAnswer(Answer("Second AI", "Plan two"))
+    local last = char.planHistory[1]
+    check(last.by == "First AI" and #last.done == 1 and #last.open == 1 and last.done[1] == "Reach level 2", "with its steps done and not: " .. tostring(last.by))
+    check(last.result and last.result:find("Since this plan arrived", 1, true), "and how the fights went since it arrived")
+    local count = #char.planHistory
+    ns.UsePastedAnswer(Answer("Second AI", "Plan two"))
+    check(#char.planHistory == count, "loading the same answer again keeps nothing twice")
+    for i = 1, 7 do ns.UsePastedAnswer(Answer("AI " .. i, "Plan " .. i)) end
+    check(#char.planHistory == ns.PLAN_HISTORY, "only the newest 5 are kept")
+    local report = ns.BuildReport(ns.Analyze("recent").fights, "")
+    check(report:find("## The plans before this one", 1, true) and report:find("Plan from 2026-12-20 by AI 6", 1, true), "the report gives the AI the plans before, with how each went")
+    check(select(2, report:gsub("Plan from 2026%-12%-20 by", "")) == 3, "the last 3 of them")
+    local short = ns.BuildShortReport(ns.Analyze("recent").fights, "")
+    check(short:find("## The plans before this one", 1, true), "the short version has them too")
+    ns.ToggleWindow(true)
+    ns.RefreshWindow()
+    check(AllTexts():find("Past plans", 1, true), "the window lists them under Your character")
 end

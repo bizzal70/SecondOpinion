@@ -1,5 +1,10 @@
 # SecondOpinion
 
+## 0.15.0
+
+- **Past plans.** A plan that's replaced (by your AI's next answer, or SecondOpinion's own) is kept with which steps got done and how your fights went since it arrived. The newest 5 are under Your character ("Past plans"), and the report gives your AI the last 3, so its "since last time" is based on what happened.
+- **A simpler Ask page.** It leads with two buttons: Copy and Paste my AI's answer (Y presses Copy). What to ask your AI is now at the top of what you copy, so there's nothing to type. Save and the file path, and where to get SO Bridge, are behind **Other ways**.
+
 ## 0.14.0
 
 - **A plan with no AI needed.** Pick "Get a plan from SecondOpinion" in the list (or type /so plan): up to 5 steps from your last 20 fights (talents to take, gear to wear, a spell to put on a bar, and habits it watches for 15 fights), each with why, ticked as you play, with a read on the Results page. When it's all done, "Get the next plan" is there. An AI's answer pasted later replaces it, and the AI sees how it went.

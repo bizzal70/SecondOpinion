@@ -277,6 +277,7 @@ function ns.UsePastedAnswer(text)
     local plan, problems, notes = ns.ParsePlanText(text)
     if not plan then return nil, problems, notes end
     local char = ns.Char()
+    pcall(ns.ArchivePlan, ns.Plan(), plan)
     char.pastedPlan = plan
     char.planFrom = "paste"
     pcall(ns.MarkPlanStart)

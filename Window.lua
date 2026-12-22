@@ -460,6 +460,17 @@ local function CharacterRows(a)
             info = { title = "Did it help?", sub = "Each change you marked, talent respec or plan test: the " .. ns.EXPERIMENT_FIGHTS .. " fights after it against the 20 before.",
                 saw = table.concat(saw, "\n\n"), sawHead = "Newest first" } }
     end
+    -- Plans before this one, and how each went.
+    local history = ns.Char().planHistory
+    if type(history) == "table" and #history > 0 then
+        local saw = {}
+        for _, entry in ipairs(history) do saw[#saw + 1] = table.concat(ns.PastPlanLines(entry), "\n") end
+        local last = history[1]
+        rows[#rows + 1] = { kind = "char", icon = PLAN_DONE, title = "Past plans",
+            desc = ("last one: %d of %d steps done"):format(#(last.done or {}), last.steps or 0), status = #history .. "",
+            info = { title = "Past plans", sub = "Newest first. Your AI sees the last 3, with how each went.",
+                saw = table.concat(saw, "\n\n"), sawHead = "How each went" } }
+    end
     -- The last 7 days.
     local week = ns.WeekLines and ns.WeekLines()
     if week then
@@ -794,10 +805,12 @@ local function BuildAsk()
     local copy = L.Button(askCover, "Copy", function()
         askBox:SetFocus()
         askBox:HighlightText()
-        L.SetNotice(window, "Selected: press Ctrl+C, then paste it into a chat with your AI.", nil, nil, false)
-        C_Timer.After(6, function() L.SetNotice(window, nil) end)
-    end, nil, 90, 30)
+        L.SetNotice(window, "Selected: press Ctrl+C (on the keyboard), then paste it into a chat with your AI.", nil, nil, false)
+        C_Timer.After(15, function() L.SetNotice(window, nil) end)
+    end, "go", 90, 30)
     copy:SetPoint("BOTTOMLEFT", 16, 14)
+    local paste = L.Button(askCover, "Paste my AI's answer", function() ns.OpenPaste() end, nil, 170, 30)
+    paste:SetPoint("LEFT", copy, "RIGHT", 10, 0)
     -- Addons can only write files when the UI reloads or the player logs
     -- out. After the reload SecondOpinion says whether it worked. Never in
     -- a fight: the reload would cut it off.
@@ -810,13 +823,11 @@ local function BuildAsk()
         pcall(ns.TakeSnapshot)
         pcall(ns.WriteReport)
         if ReloadUI then ReloadUI() end
-    end, "go", 140, 30)
-    save:SetPoint("LEFT", copy, "RIGHT", 10, 0)
+    end, nil, 140, 30)
+    save:SetPoint("LEFT", paste, "RIGHT", 10, 0)
     askCover.save = save
-    -- Y presses it while this page shows (ahead of Ask my AI underneath).
-    if ns.DPad then ns.DPad.Go(save, 0) end
-    local paste = L.Button(askCover, "Paste my AI's answer", function() ns.OpenPaste() end, nil, 170, 30)
-    paste:SetPoint("LEFT", save, "RIGHT", 10, 0)
+    -- Y presses Copy while this page shows (ahead of Ask my AI underneath).
+    if ns.DPad then ns.DPad.Go(copy, 0) end
     -- With SO Bridge on this computer (Bridge.lua): no keyboard needed.
     -- These two take Copy's and Save's place, and Y presses the first.
     local function Bridged(button, ok, why)
@@ -824,7 +835,7 @@ local function BuildAsk()
     end
     local bridgeCopy = L.Button(askCover, "Copy for me (reloads)", function()
         -- What to ask goes along: nothing to type in the AI's chat.
-        Bridged(nil, ns.BridgeCopy(ns.ASK_PROMPT .. "\n\n" .. askCover.text))
+        Bridged(nil, ns.BridgeCopy(askCover.text))
     end, "go", 190, 30)
     bridgeCopy:SetPoint("BOTTOMLEFT", 16, 14)
     local bridgeLoad = L.Button(askCover, "Load answer (reloads)", function()
@@ -840,7 +851,7 @@ local function BuildAsk()
     byHand:SetPoint("LEFT", bridgeLoad, "RIGHT", 10, 0)
     if ns.DPad then ns.DPad.Go(bridgeCopy, 0); ns.DPad.Go(bridgeLoad, 1) end
     askCover.bridgeCopy, askCover.bridgeLoad = bridgeCopy, bridgeLoad
-    askCover.keyboard = { copy, save, paste }
+    askCover.keyboard = { copy, paste }
     askCover.bridge = { bridgeCopy, bridgeLoad, byHand }
     -- Short or full: phones and free chat tiers can cut a long paste. The
     -- saved file is always the full report (an AI app reads it whole).
@@ -850,6 +861,14 @@ local function BuildAsk()
     end, nil, 130, 30)
     size:SetPoint("RIGHT", askCover.done, "LEFT", -10, 0)
     askCover.size = size
+    -- The rarer ways (a file for an AI app, SO Bridge) wait behind one
+    -- button, so the page leads with Copy and Paste.
+    local other = L.Button(askCover, "Other ways", function()
+        askCover.other = not askCover.other
+        ns.OpenAsk(true)
+    end, nil, 110, 30)
+    other:SetPoint("RIGHT", size, "LEFT", -10, 0)
+    askCover.otherButton = other
 end
 
 ---------------------------------------------------------------------------
@@ -965,7 +984,7 @@ end
 
 local function OpenAsk(reuse)
     if not askCover then BuildAsk() end
-    if reuse ~= true then askCover.byHand = nil end
+    if reuse ~= true then askCover.byHand, askCover.other = nil, nil end
     local a = analysis or ns.Analyze(Period())
     pcall(ns.NoteDay, ns.Char().snapshot, a)
     -- Both versions are built when the page opens; switching between
@@ -980,20 +999,30 @@ local function OpenAsk(reuse)
     -- The saved file holds what was asked for, always in full.
     SecondOpinionDB.reportPeriod = Period()
     ns.SaveReportFile(askCover.full, #a.fights)
+    -- What to ask goes at the top: nothing to type in the AI's chat.
+    text = ns.ASK_PROMPT .. "\n\n" .. text
     askCover.text = text
     askBox:SetText(text)
     askCover.size:SetLabel(short and "Full version" or "Short version")
     local kb = math.max(1, math.floor(#text / 1024 + 0.5))
     local detail = short and (", short: about " .. kb .. " KB, for phones and free chats") or
         ((#a.fights > 15 and ", the newest 15 in detail" or "") .. ", about " .. kb .. " KB")
-    askCover.intro:SetText(("Your report is ready: %s (%d fight%s%s), your last 30 days, talents, gear, bars and macros.\n|cffffd1001.|r Give it to your AI: press |cffffd100Copy|r and paste it into a chat (ChatGPT, Claude, Gemini...). Or press |cffffd100Save (reloads)|r and tell an AI app that reads files: |cffffffff\"Read %s\"|r\n|cffffd1002.|r Ask: |cffffffff\"%s\"|r\n|cffffd1003.|r Copy its whole answer and press |cffffd100Paste my AI's answer|r. Your plan and its read show under Results."):format(
-        (a.label or ""):lower(), #a.fights, #a.fights == 1 and "" or "s", detail, ns.ReportFilePath(), ns.ASK_PROMPT))
+    local what = ("Your report: %s (%d fight%s%s), your last 30 days, talents, gear and bars. What to ask is at its top."):format(
+        (a.label or ""):lower(), #a.fights, #a.fights == 1 and "" or "s", detail)
+    if askCover.other then
+        askCover.intro:SetText(what .. "\n|cffffd100An AI app that reads files on this computer?|r Press |cffffd100Save (reloads)|r: the screen blinks while the game saves. Then tell it: |cffffffff\"Read "
+            .. ns.ReportFilePath() .. "\"|r\n|cffffd100No keyboard (handheld)?|r The free SO Bridge helper copies and pastes for you: see SecondOpinion's GitHub page.")
+    else
+        askCover.intro:SetText(what .. "\n|cffffd1001.|r Press |cffffd100Copy|r and paste it into any AI chat (ChatGPT, Claude, Gemini...).\n|cffffd1002.|r Copy its whole answer, then press |cffffd100Paste my AI's answer|r.")
+    end
     local bridged = ns.HasBridge and ns.HasBridge() and not askCover.byHand
     for _, b in ipairs(askCover.keyboard) do b:SetShown(not bridged) end
+    askCover.save:SetShown(not bridged and askCover.other and true or false)
+    askCover.otherButton:SetShown(not bridged)
+    askCover.otherButton:SetLabel(askCover.other and "Back" or "Other ways")
     for _, b in ipairs(askCover.bridge) do b:SetShown(bridged and true or false) end
     if bridged then
-        askCover.intro:SetText(("Your report is ready: %s (%d fight%s%s).\n|cffffd1001.|r Press |cffffd100Copy for me|r: the game reloads and your report goes on the clipboard. Paste it into your AI (ChatGPT, Claude, Gemini...) and send: there's nothing to type.\n|cffffd1002.|r Copy its whole answer with the AI's own copy button.\n|cffffd1003.|r Back here, press |cffffd100Load answer|r. Your plan and its read show under Results."):format(
-            (a.label or ""):lower(), #a.fights, #a.fights == 1 and "" or "s", detail))
+        askCover.intro:SetText(what .. "\n|cffffd1001.|r Press |cffffd100Copy for me|r: the screen blinks and your report is on the clipboard. Paste it into your AI and send.\n|cffffd1002.|r Copy its whole answer with the AI's own copy button.\n|cffffd1003.|r Back here, press |cffffd100Load answer|r.")
         -- Y presses the next thing to do: Load once the report is copied.
         local waiting = ns.BridgeWaiting()
         askCover.bridgeCopy:SetLabel(waiting and "Copy again (reloads)" or "Copy for me (reloads)")
@@ -1029,7 +1058,7 @@ ns.HELP_TEXT = table.concat({
     "",
     Y .. "No AI?|r Pick Get a plan from SecondOpinion in the list (or type /so plan): up to 5 steps from your own fights, ticked as you play.",
     "",
-    Y .. "2. Ask my AI.|r Press Copy, then Ctrl+C, and paste it into any AI chat (ChatGPT, Claude, Gemini...). Say: \"" .. tostring(ns.ASK_PROMPT) .. "\" On a phone or a free chat, press Short version first. An AI app that reads files on your computer? Press Save (reloads) and give it the file instead.",
+    Y .. "2. Ask my AI.|r Press Copy, then Ctrl+C, and paste it into any AI chat (ChatGPT, Claude, Gemini...) and send: what to ask is at the top. On a phone or a free chat, press Short version first. An AI app that reads files on your computer? Other ways has Save, to give it the file instead.",
     "",
     Y .. "3. Paste my AI's answer.|r Copy the AI's whole answer, press Paste my AI's answer, click in the box, Ctrl+V, then Use this plan. Its read shows under Results and its steps become your plan, which ticks itself off as you play. Only the block that starts SO-PLAN and ends END is read, as plain text: nothing in it can run as code.",
     "",

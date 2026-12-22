@@ -65,6 +65,7 @@ function ns.Plan()
         -- A file plan that changed since it was last seen is the newest.
         local key = Fingerprint(fromFile)
         if char.filePlanSeen ~= key then
+            if char.planFrom == "paste" and pasted then pcall(ns.ArchivePlan, pasted) end
             char.filePlanSeen, char.planFrom = key, "file"
             ns.MarkPlanStart()
         end
@@ -84,6 +85,50 @@ function ns.MarkPlanStart()
     local last = fights[#fights]
     local snap = char.snapshot or {}
     char.planStart = { fight = last and last.id or 0, date = date("%Y-%m-%d %H:%M"), level = snap.level, talents = char.talentKey }
+end
+
+-- A plan being replaced, kept with how it went: the steps done and not,
+-- and the fights since it arrived against the ones before. The newest 5
+-- are kept; the report gives the AI the last 3, so its "since" is facts.
+ns.PLAN_HISTORY = 5
+function ns.ArchivePlan(plan, incoming)
+    if type(plan) ~= "table" or type(plan.items) ~= "table" then return end
+    -- The same answer loaded again replaces nothing.
+    if type(incoming) == "table" and incoming.by == plan.by and incoming.written == plan.written and incoming.summary == plan.summary then return end
+    if #plan.items == 0 and not (type(plan.read) == "table" and plan.read.verdict) then return end
+    local char = ns.Char()
+    char.planHistory = char.planHistory or {}
+    local first = char.planHistory[1]
+    if first and first.written == plan.written and first.by == plan.by and first.summary == plan.summary and first.pasted == plan.pasted then return end
+    local snap = char.snapshot or {}
+    local places = ns.SpellPlaces({ spells = ns.Unique(snap.spells), bars = snap.bars, bindings = snap.bindings, macros = snap.macros })
+    local done, open = {}, {}
+    for _, item in ipairs(plan.items) do
+        if type(item) == "table" and type(item.text) == "string" then
+            local ok, isDone = pcall(ns.PlanItemDone, item, snap, places)
+            local list = ok and isDone and done or open
+            if #list < 10 then list[#list + 1] = item.text end
+        end
+    end
+    local okSince, since = pcall(ns.SincePlanLine)
+    table.insert(char.planHistory, 1, {
+        by = plan.by, written = plan.written, pasted = plan.pasted, summary = plan.summary,
+        verdict = type(plan.read) == "table" and plan.read.verdict or nil,
+        steps = #done + #open, done = done, open = open, ended = date("%Y-%m-%d %H:%M"),
+        result = okSince and type(since) == "string" and (since:gsub("^%- ", "")) or nil,
+    })
+    while #char.planHistory > ns.PLAN_HISTORY do table.remove(char.planHistory) end
+end
+
+-- One past plan in a line or two.
+function ns.PastPlanLines(entry)
+    local head = ("Plan from %s by %s%s: %d of %d steps done."):format(tostring(entry.written or "?"), tostring(entry.by or "their AI"),
+        entry.summary and (" (" .. tostring(entry.summary) .. ")") or "", #(entry.done or {}), entry.steps or 0)
+    local lines = { head }
+    if #(entry.done or {}) > 0 then lines[#lines + 1] = "Done: " .. table.concat(entry.done, "; ") .. "." end
+    if #(entry.open or {}) > 0 then lines[#lines + 1] = "Not done: " .. table.concat(entry.open, "; ") .. "." end
+    if entry.result then lines[#lines + 1] = "How it went: " .. entry.result end
+    return lines
 end
 
 -- The fights since the plan arrived against the 20 before, in one line
@@ -745,7 +790,7 @@ verdict: (one or two sentences: how they're doing, with a number)
 top: (the first thing to change) | (the evidence from this report)
 top: (second) | (evidence)
 top: (third) | (evidence)
-since: (what changed since "Last time's read" under "The plan they're following", and whether it helped; "First read" if there's none)
+since: (what changed since "Last time's read" under "The plan they're following", and whether it helped, using "The plans before this one" if it's there; "First read" if there's none)
 good: (what's going well)
 next: (one thing to try next session)
 item: (a step, short) | (why) | (one check from the list below, or nothing)
@@ -795,6 +840,15 @@ function ns.CoachPart()
         if okSince and since then Add(since) end
         for _, entry in ipairs(state.items) do
             Add(("- [%s] %s"):format(entry.done and "x" or " ", entry.item.text))
+        end
+        Add("")
+    end
+    local history = ns.Char().planHistory
+    if type(history) == "table" and #history > 0 then
+        Add("## The plans before this one (newest first; how each went)")
+        for i = 1, math.min(3, #history) do
+            local lines = ns.PastPlanLines(history[i])
+            Add("- " .. table.concat(lines, " "))
         end
         Add("")
     end

@@ -24,15 +24,17 @@ Then repeat. Your AI sees your last 30 days each time, so it can tell you what's
 
 1. Press **Ask my AI** at the bottom of the window (`/so ask`; **Y** on a controller).
 2. Press **Copy**, then **Ctrl+C**. On a phone or a free chat that cuts long messages, press **Short version** first: about 5 KB with the same facts in summary.
-3. Open your AI's chat in a browser or app, paste (**Ctrl+V**) and send. The report already tells the AI what to do. A good thing to say with it: *"Coach me from my SecondOpinion report, and end with the SO-PLAN block."*
+3. Open your AI's chat in a browser or app, paste (**Ctrl+V**) and send. What to ask is already at the top of what you copied: there's nothing to type.
 4. When the AI answers, copy **its whole answer**.
 5. Back in the game, press **Paste my AI's answer** (on the Ask page or Results page, or `/so paste`). Click in the box, press **Ctrl+V** and press **Use this plan**.
 
 That's it. The Results page now shows your AI's read beside SecondOpinion's own numbers, and the plan sits at the top of the window.
 
+**Past plans.** When a new plan replaces one, SecondOpinion keeps the old one with which steps got done and how your fights went since it arrived (the newest 5; **Past plans** under Your character). The next report gives your AI the last 3, so it can see what worked instead of guessing.
+
 **What gets read.** Only the block at the end of the answer that starts `SO-PLAN` and ends `END`. It's read as plain text: nothing in it can run as code. If the AI left it out, ask: *"Please add the SO-PLAN block from the report's 'How to answer' section."* If a step names a talent or spell SecondOpinion doesn't know, it says so and suggests the closest name.
 
-**Prefer a file?** Press **Save (reloads)** on the Ask page. The UI reloads and chat says "report saved". The report is then in:
+**Prefer a file?** Press **Other ways**, then **Save (reloads)** on the Ask page. The UI reloads and chat says "report saved". The report is then in:
 
 `World of Warcraft\_forever_\WTF\Account\(your account)\(a numbered folder)\(First-Last)\SavedVariables\SecondOpinion.lua`
 
