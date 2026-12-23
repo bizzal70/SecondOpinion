@@ -409,6 +409,50 @@ check(rotationText:find("6 presses failed: pressed before it was ready", 1, true
     and rotationText:find("Judgement failed most often: 6 failed casts", 1, true),
     "without such a macro they're a finding, with the count named plainly: " .. rotationText)
 
+-- A warrior's Charge Rage: "You are in combat" while running in and
+-- Bloodrage "not ready" are by design (0.15.2), with Tank Fill beside it.
+do
+    ns.Char().fights = {}
+    MACROS[3] = { name = "Charge Rage", icon = 1, body = "#showtooltip [combat] Revenge; [nostance:1] Battle Stance; Charge\n/startattack [harm,nodead]\n/cast [combat,stance:2] Bloodrage\n/cast [combat,nostance:2] Defensive Stance; [combat] Revenge; [nostance:1] Battle Stance; Charge" }
+    MACROS[4] = { name = "Tank Fill", icon = 1, body = "#showtooltip Sunder Armor\n/startattack [harm,nodead]\n/cast [nostance:2] Defensive Stance; Sunder Armor" }
+    SPELLS[100] = "Charge"; SPELLS[2687] = "Bloodrage"; SPELLS[7386] = "Sunder Armor"
+    pcall(ns.TakeSnapshot)
+    local function ChargeFight()
+        IN_COMBAT = true
+        Fire("PLAYER_REGEN_DISABLED")
+        Wait(0.2); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 100)
+        for _ = 1, 3 do Fire("UI_ERROR_MESSAGE", 50, "You are in combat"); Fire("UNIT_SPELLCAST_FAILED", "player", "a", 100) end
+        Wait(1.5); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 7386)
+        for _ = 1, 2 do Fire("UI_ERROR_MESSAGE", 50, "Ability is not ready yet."); Fire("UNIT_SPELLCAST_FAILED", "player", "a", 2687) end
+        Fire("UI_ERROR_MESSAGE", 50, "Not enough rage"); Fire("UNIT_SPELLCAST_FAILED", "player", "a", 7386)
+        Wait(1.5)
+        IN_COMBAT = false
+        Fire("PLAYER_REGEN_ENABLED")
+        for _ = 1, 6 do RunAfters() end
+    end
+    ChargeFight(); ChargeFight()
+    local text = ""
+    for _, finding in ipairs(ns.Analyze("recent").findings) do text = text .. finding.level .. ": " .. finding.title .. ": " .. (finding.saw or "") .. " | " end
+    check(text:find("good: Your Charge Rage macro's failed presses are harmless", 1, true), "Charge Rage's refusals are explained as harmless: " .. text)
+    check(text:find("6 times \"You are in combat\"", 1, true) and text:find("and 4 times a spell that wasn't ready", 1, true), "with both kinds counted: " .. text)
+    check(not text:find("presses failed: You are in combat", 1, true), "\"You are in combat\" isn't a finding then")
+    local said
+    local realPrint = ns.Print
+    ns.Print = function(s) said = s end
+    ns.AfterFightLine(ns.Char().fights[#ns.Char().fights])
+    ns.Print = realPrint
+    check(said and said:find("1 failed press", 1, true) and not said:find("6 failed", 1, true), "the line after a fight counts only the real one: " .. tostring(said))
+    -- Without a Charge macro, "You are in combat" is a real refusal.
+    MACROS[3] = nil
+    pcall(ns.TakeSnapshot)
+    text = ""
+    for _, finding in ipairs(ns.Analyze("recent").findings) do text = text .. finding.title .. " | " end
+    check(not text:find("Charge Rage", 1, true), "without the macro it isn't excused: " .. text)
+    MACROS[4] = nil
+    pcall(ns.TakeSnapshot)
+    ns.Char().fights = {}
+end
+
 -- Idle time and slow starts aren't swung by one odd fight.
 ns.Char().fights = {}
 local function Quick(firstAt, length)

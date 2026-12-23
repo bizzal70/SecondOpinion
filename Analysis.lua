@@ -318,17 +318,52 @@ end
 -- A macro that casts `spell` (its whole name) among other spells: it
 -- tries each one on every press, so "not ready" is expected. Returns the
 -- macro's name and the set of spells it casts.
-function ns.RotationMacroWith(snap, spell)
+--
+-- 0.15.2: with `fails` ({ [spell] = count }), the macro that covers most
+-- of them, and the set is every such macro's spells joined: a warrior's
+-- Charge Rage and Tank Fill both try spells that refuse by design.
+local function MacroSet(body)
+    local names = ns.MacroSpellNames(body)
+    if #names < 2 then return nil end
+    local set = {}
+    for _, name in ipairs(names) do set[name] = true end
+    return set
+end
+function ns.RotationMacroWith(snap, spell, fails)
+    local best, bestSet, bestCover, joined = nil, nil, -1, nil
     for _, macro in ipairs(snap and snap.macros or {}) do
-        if MacroCasts(macro.body, spell) then
-            local names = ns.MacroSpellNames(macro.body)
-            if #names >= 2 then
-                local set = {}
-                for _, name in ipairs(names) do set[name] = true end
-                return tostring(macro.name), set
+        local set = MacroSet(macro.body)
+        if set then
+            if not fails then
+                if set[spell] then return tostring(macro.name), set end
+            else
+                local cover, touches = 0, false
+                for name, count in pairs(fails) do
+                    if set[(name:gsub(" %(interrupted%)$", ""))] then cover = cover + count; touches = true end
+                end
+                if touches then
+                    joined = joined or {}
+                    for name in pairs(set) do joined[name] = true end
+                end
+                if set[spell] and cover > bestCover then best, bestSet, bestCover = tostring(macro.name), set, cover end
             end
         end
     end
+    if best then return best, joined or bestSet end
+end
+
+-- What a macro that tries several spells on every press is told by design
+-- (0.15.2): "not ready" while a spell cools down, and, when it has Charge,
+-- "You are in combat" from presses while you run in (the game marks you
+-- in combat a moment after Charge, so the next press still tries Charge).
+local function InCombatText(text)
+    if type(text) ~= "string" then return false end
+    return text == _G.SPELL_FAILED_AFFECTING_COMBAT or text:lower() == "you are in combat"
+end
+function ns.MacroExpectedText(text, spells)
+    if ns.NotReadyText(text) then return true, "ready" end
+    if spells and spells["Charge"] and InCombatText(text) then return true, "combat" end
+    return false
 end
 
 -- "2 levels below", "about", "3 levels above" for an average level gap.
@@ -408,7 +443,7 @@ function ns.Analyze(period)
     -- tries it on every press by design and nothing is lost.
     local spell, spellCount = Biggest(now.fails)
     local rotation, inMacro = nil, nil
-    if spell then rotation, inMacro = ns.RotationMacroWith(snap, spell) end
+    if spell then rotation, inMacro = ns.RotationMacroWith(snap, spell, now.fails) end
     -- Only harmless when nearly all the failed casts are that macro's spells.
     if rotation then
         local all, mine = 0, 0
@@ -418,14 +453,16 @@ function ns.Analyze(period)
         end
         if all == 0 or mine / all < 0.8 then rotation = nil end
     end
-    local errorCount, notReady, namedSpell = 0, 0, false
+    local errorCount, notReady, namedSpell, inCombat = 0, 0, false, 0
     for _, pair in ipairs(Sorted(now.errors)) do
         local text, count = pair[1], pair[2]
         errorCount = errorCount + count
         local lower, plain, todo = text:lower(), text, "Check what the message means and press it at a better moment."
-        local ready = ns.NotReadyText(text)
-        if rotation and ready then
+        local expected, why = false, nil
+        if rotation then expected, why = ns.MacroExpectedText(text, inMacro) end
+        if expected then
             notReady = notReady + count
+            if why == "combat" then inCombat = inCombat + count end
         elseif count >= 3 and #out.findings < 12 then
             for _, rule in ipairs(ERRORS) do
                 if lower:find(rule[1], 1, true) then plain, todo = rule[2], rule[3]; break end
@@ -444,7 +481,12 @@ function ns.Analyze(period)
                 todo, FightWith(fights, text))
         end
     end
-    if notReady > 0 then
+    if notReady > 0 and inCombat > 0 then
+        Add("good", "Rotation", ("Your %s macro's failed presses are harmless"):format(rotation),
+            ("The game refused %d presses, mostly %s (%d failed casts): %d times \"You are in combat\" from pressing again while you ran in (the game marks you in combat a moment after Charge, so the macro still tries Charge), and %d times a spell that wasn't ready. Your %s macro tries each spell on every press, so the rest of it still runs: nothing is lost."):format(
+                notReady, spell, spellCount, inCombat, notReady - inCombat, rotation),
+            "Keep pressing the macro. If the red messages bother you, MacroKit can hide them.")
+    elseif notReady > 0 then
         Add("good", "Rotation", ("Your %s macro's \"not ready\" messages are harmless"):format(rotation),
             ("The game said a spell wasn't ready %d times, mostly %s (%d failed casts). Your %s macro tries %s on every press, so when it's cooling down the game says so, and the rest of the macro still runs: nothing is lost."):format(
                 notReady, spell, spellCount, rotation, spell),
@@ -621,8 +663,23 @@ function ns.AfterFightLine(f)
         parts[#parts + 1] = Fmt(dps) .. " damage a second" .. (change and (change >= 0 and (", " .. change .. "% above your average") or (", " .. -change .. "% below your average")) or "")
     end
     parts[#parts + 1] = "idle " .. Pct(n.idle, n.time) .. "%"
-    local failed = 0
-    for _, count in pairs(f.errors or {}) do failed = failed + count end
+    -- Refusals your own several-spell macros get by design aren't counted (0.15.2).
+    local failed, spellsTried = 0, nil
+    local snap = ns.Char().snapshot
+    local first = next(f.fails or {})
+    if first then
+        local _, joined = ns.RotationMacroWith(snap, (first:gsub(" %(interrupted%)$", "")), f.fails)
+        spellsTried = joined
+        if not spellsTried then
+            for name in pairs(f.fails) do
+                local _, set = ns.RotationMacroWith(snap, (name:gsub(" %(interrupted%)$", "")), f.fails)
+                if set then spellsTried = set; break end
+            end
+        end
+    end
+    for text, count in pairs(f.errors or {}) do
+        if not (spellsTried and ns.MacroExpectedText(text, spellsTried)) then failed = failed + count end
+    end
     if failed > 0 then parts[#parts + 1] = failed .. " failed press" .. (failed == 1 and "" or "es") end
     ns.Print(table.concat(parts, ", ") .. ".")
 end

@@ -1,5 +1,10 @@
 # SecondOpinion
 
+## 0.15.2
+
+- Charge Rage's failed presses count as harmless. Pressing a Charge macro again while you run in gets "You are in combat" (the game marks you in combat a moment after Charge, so the macro still tries Charge), and its Bloodrage line gets "not ready": both are by design and nothing is lost. These no longer show as a problem in the report or in the line after each fight; other refusals (not enough rage, wrong way, out of range) still do.
+- Several macros that try spells by design (for a warrior, Charge Rage and Tank Fill) are judged together, so one doesn't hide the other's spells.
+
 ## 0.15.1
 
 - A caster's wand now counts as doing something. Shooting your wand between spells (warlock, mage, priest) was counted as idle time, the same as a hunter's Auto Shot; now wand shots are busy time in idle %, the longest gap and the red gaps on the fight timeline. Fights saved before this update count their wand shots too. A hunter's Auto Shot on its own is still idle.
