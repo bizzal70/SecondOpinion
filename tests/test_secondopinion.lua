@@ -633,6 +633,29 @@ do
     check(f.firstCast < 0.5, "the first press is when the first cast began (" .. tostring(f.firstCast) .. ")")
     check(f.casts[1].from and f.casts[3].to and f.casts[4].auto, "cast starts, channel ends and auto shots are kept for the timeline")
 
+    -- A caster's wand is the filler between spells, not idle (0.15.1).
+    SPELLS[172] = "Corruption"; SPELLS[5019] = "Shoot"
+    IN_COMBAT = true
+    Fire("PLAYER_REGEN_DISABLED")
+    Wait(0.2); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 172)
+    for _ = 1, 6 do Wait(2.2); Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 5019) end
+    Wait(2)
+    IN_COMBAT = false
+    Fire("PLAYER_REGEN_ENABLED")
+    for _ = 1, 6 do RunAfters() end
+    f = char.fights[#char.fights]
+    check(f.casts[2].wand and f.casts[2].auto, "a wand shot is marked as one")
+    check(f.idle < 0.5, "wanding between spells isn't idle time (" .. tostring(f.idle) .. ")")
+    check((f.longestGap or 0) < 3, "nor the longest gap (" .. tostring(f.longestGap) .. ")")
+    -- Wand shots saved before 0.15.1 (no .wand) count too; Auto Shot still doesn't.
+    local old = { { t = 0, spell = "Corruption" }, { t = 2, spell = "Shoot", auto = true }, { t = 4, spell = "Shoot", auto = true }, { t = 6, spell = "Shoot", auto = true } }
+    check(ns.SpanLength((ns.IdleStretches(old, 7, false))) < 0.01, "older saved wand shots count as busy")
+    local hunter = { { t = 0, spell = "Arcane Shot" }, { t = 2, spell = "Auto Shot", auto = true }, { t = 4, spell = "Auto Shot", auto = true }, { t = 6, spell = "Auto Shot", auto = true } }
+    check(ns.SpanLength((ns.IdleStretches(hunter, 7, false))) > 5, "a hunter's Auto Shot alone is still idle")
+    -- A wand stopped for good: the wait after it is idle again.
+    local stopped = { { t = 0, spell = "Shoot", wand = true, auto = true }, { t = 10, spell = "Corruption" } }
+    check(ns.SpanLength((ns.IdleStretches(stopped, 11, false))) > 8, "a long stop after the wand is idle")
+
     -- Leaving combat before the death event still records the death.
     UnitIsDeadOrGhost = function() return true end
     IN_COMBAT = true

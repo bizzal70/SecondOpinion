@@ -624,7 +624,7 @@ function ns.NoteBest(f)
     if best and best.dps >= dps then return end
     local casts = {}
     for _, c in ipairs(f.casts or {}) do
-        casts[#casts + 1] = { t = c.t, from = c.from, to = c.to, auto = c.auto, spell = c.spell }
+        casts[#casts + 1] = { t = c.t, from = c.from, to = c.to, auto = c.auto, wand = c.wand, spell = c.spell }
     end
     char.best[kind] = { dps = dps, date = f.date, id = f.id, duration = f.duration, idle = f.idle, casts = casts, level = f.level }
     local kinds = {}

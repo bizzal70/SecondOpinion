@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.15.1
+
+- A caster's wand now counts as doing something. Shooting your wand between spells (warlock, mage, priest) was counted as idle time, the same as a hunter's Auto Shot; now wand shots are busy time in idle %, the longest gap and the red gaps on the fight timeline. Fights saved before this update count their wand shots too. A hunter's Auto Shot on its own is still idle.
+
 ## 0.15.0
 
 - **Past plans.** A plan that's replaced (by your AI's next answer, or SecondOpinion's own) is kept with which steps got done and how your fights went since it arrived. The newest 5 are under Your character ("Past plans"), and the report gives your AI the last 3, so its "since last time" is based on what happened.

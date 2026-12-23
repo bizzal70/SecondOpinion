@@ -24,6 +24,25 @@ local function IsAuto(id)
     return false
 end
 
+-- A caster's wand (0.15.1). Shoot repeats by itself like Auto Shot, but for
+-- a warlock, mage or priest it is the filler between spells, the thing to
+-- do instead of standing still, so its shots are busy time. They come one
+-- wand-speed apart (slower than a global cooldown), so a gap next to a wand
+-- shot is allowed up to WAND_GAP. Older saved fights have no .wand mark:
+-- an automatic cast named Shoot is a wand shot too.
+local WAND_ID, WAND_GAP = 5019, 3.5
+local function IsWand(c)
+    if c.wand then return true end
+    if not c.auto then return false end
+    local name = ns.SpellNameOf and ns.SpellNameOf(WAND_ID)
+    return c.spell == (name or "Shoot") or c.spell == "Shoot"
+end
+ns.IsWandShot = IsWand
+-- A cast you did something with: a press, or a wand shot.
+function ns.IsBusyCast(c)
+    return type(c.t) == "number" and (not c.auto or IsWand(c))
+end
+
 ---------------------------------------------------------------------------
 -- Waiting on cooldowns (0.8.3). A Retribution paladin at level 15 has two
 -- spells worth pressing, Judgement and Holy Strike, each on a ten-second
@@ -36,24 +55,28 @@ end
 -- global cooldown between one press's end and the next one's start (the
 -- part after the global cooldown), and after the last press until the
 -- fight ended (unless you died). A cast with a cast time is busy from when
--- it began; a channel until it stopped. Auto Shot and wand shots fire by
--- themselves and don't count. The one place idle time is worked out.
+-- it began; a channel until it stopped. Auto Shot fires by itself and
+-- doesn't count; a caster's wand shots do (0.15.1). The one place idle
+-- time is worked out.
 -- Returns { {from, to}, ... }, the first press's time and the longest gap.
 function ns.IdleStretches(casts, duration, died)
-    local stretches, longest, previous, first = {}, 0, 0, nil
+    local stretches, longest, previous, first, lastWand = {}, 0, 0, nil, false
     for _, c in ipairs(casts or {}) do
-        if not c.auto and type(c.t) == "number" then
+        if ns.IsBusyCast(c) then
+            local wand = IsWand(c)
             local from = math.max(c.from or c.t, 0)
             first = first or from
             local gap = from - previous
-            if gap > GCD then stretches[#stretches + 1] = { previous + GCD, from } end
+            local allowed = (wand or lastWand) and WAND_GAP or GCD
+            if gap > allowed then stretches[#stretches + 1] = { previous + GCD, from } end
             if gap > longest then longest = gap end
             previous = math.max(previous, c.to or c.t)
+            lastWand = wand
         end
     end
     duration = duration or 0
     local tail = duration - previous
-    if not died and tail > GCD then
+    if not died and tail > (lastWand and WAND_GAP or GCD) then
         stretches[#stretches + 1] = { previous + GCD, duration }
         if tail > longest then longest = tail end
     end
@@ -539,6 +562,7 @@ frame:SetScript("OnEvent", function(self, event, unit, a2, a3)
                 local t = Now() - fight.start
                 local cast = { t = t, spell = name }
                 if IsAuto(id) then cast.auto = true end
+                if id == WAND_ID then cast.wand = true end
                 -- Busy since the cast began (a cast time), or from now
                 -- until the channel stops.
                 if castFrom and castFrom.id == id and Now() - castFrom.at < 10 then

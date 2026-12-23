@@ -130,16 +130,13 @@ local function Timeline(panel, f, width, line, ends)
         gap:SetSize(math.max(1, X(to) - X(from)), 10)
         gap:Show()
     end
-    -- Busy from a cast's start (cast times) to its end (channels); Auto
-    -- Shot and wand shots fire by themselves and don't fill gaps.
-    local previous, gaps = 0, 0
+    -- The red gaps are the fight's idle stretches, worked out the one way
+    -- (ns.IdleStretches: cast times and channels are busy, Auto Shot isn't,
+    -- a caster's wand is).
+    local stretches = ns.IdleStretches(f.casts, f.duration, f.died)
+    for index, s in ipairs(stretches) do Gap(index, s[1], s[2]) end
     for index, cast in ipairs(f.casts or {}) do
         local at = math.max(cast.t or 0, 0)
-        if not cast.auto then
-            local from = math.max(cast.from or at, 0)
-            if from - previous > 1.5 then gaps = gaps + 1; Gap(gaps, previous + 1.5, from) end
-            previous = math.max(previous, cast.to or at)
-        end
         local mark = line.marks[index]
         if not mark then
             mark = line:CreateTexture(nil, "OVERLAY")
@@ -151,7 +148,6 @@ local function Timeline(panel, f, width, line, ends)
         mark:SetSize(2, 16)
         mark:Show()
     end
-    if not f.died and duration - previous > 1.5 then gaps = gaps + 1; Gap(gaps, previous + 1.5, duration) end
     for index = #(f.casts or {}) + 1, #line.marks do line.marks[index]:Hide() end
     ends:SetText(("0s to %ss"):format(ns.Fmt(f.duration)))
 end

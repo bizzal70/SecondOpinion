@@ -99,7 +99,7 @@ ns.Median = Median
 local function LongestStall(f)
     local casts, presses = f.casts or {}, {}
     for _, c in ipairs(casts) do
-        if not c.auto and type(c.t) == "number" then presses[#presses + 1] = c end
+        if ns.IsBusyCast(c) then presses[#presses + 1] = c end
     end
     if #presses == 0 then return nil end
     local longest, previous = 0, math.max(presses[1].t, 0)
