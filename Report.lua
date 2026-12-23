@@ -87,6 +87,8 @@ local function CharacterPart(lines, snap)
     for _, item in ipairs(snap.gear or {}) do
         if item.empty then
             lines[#lines + 1] = "- " .. item.slot .. ": (empty)"
+        elseif item.loading then
+            lines[#lines + 1] = "- " .. item.slot .. ": " .. (item.name or "an item") .. " (the game hadn't loaded its details yet)"
         else
             lines[#lines + 1] = ("- %s: %s (item level %s%s%s)%s%s"):format(item.slot, tostring(item.name), Number(item.level),
                 item.subtype and (", " .. item.subtype) or "", item.enchanted and ", enchanted" or ", no enchant",
@@ -420,7 +422,9 @@ local function ShortCharacter(lines, snap)
     end
     local gear = {}
     for _, item in ipairs(snap.gear or {}) do
-        gear[#gear + 1] = item.empty and (item.slot .. " empty") or (item.slot .. " " .. Number(item.level))
+        gear[#gear + 1] = item.empty and (item.slot .. " empty")
+            or (item.loading and (item.slot .. " not loaded yet"))
+            or (item.slot .. " " .. Number(item.level))
     end
     if #gear > 0 then lines[#lines + 1] = "- Gear (item levels): " .. table.concat(gear, ", ") end
     if snap.spells and #snap.spells > 0 then

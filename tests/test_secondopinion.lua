@@ -377,6 +377,41 @@ GetInventoryItemLink = realLink
 Fire("PLAYER_LOGIN")
 RunAfters()
 
+-- Gear the game hasn't loaded yet (0.15.3): keeps what the last snapshot
+-- knew, says so when there's nothing, and looks again a few seconds later.
+do
+    pcall(ns.TakeSnapshot)
+    local function Find(snap, slot)
+        for _, g in ipairs(snap.gear or {}) do if g.slot == slot then return g end end
+    end
+    check(Find(ns.Char().snapshot, "Chest").name == "Chain Vest" and Find(ns.Char().snapshot, "Chest").id == 5, "a loaded item keeps its name and id")
+    local realInfo, realLink = GetItemInfo, GetInventoryItemLink
+    local loaded = false
+    GetItemInfo = function(link) if loaded then return realInfo(link) end end
+    -- Forever's links for items not loaded have an empty name.
+    GetInventoryItemLink = function(_, slot)
+        if slot == 5 then return "|Hitem:5:0:0|h[]|h" end
+        if slot == 7 then return "|Hitem:77:0:0|h[]|h" end
+        return realLink(_, slot)
+    end
+    AFTERS = {}
+    pcall(ns.TakeSnapshot)
+    local snap = ns.Char().snapshot
+    check(Find(snap, "Chest").name == "Chain Vest" and Find(snap, "Chest").level == 22, "the same item, not loaded yet, keeps what was known")
+    check(Find(snap, "Legs").loading and not Find(snap, "Legs").level, "a different item not loaded yet is marked as loading")
+    check(ns.BuildReport({}):find("Legs: an item (the game hadn't loaded its details yet)", 1, true), "the report says so instead of a blank")
+    check(#AFTERS == 1, "and it looks again shortly (" .. #AFTERS .. ")")
+    pcall(ns.TakeSnapshot)
+    check(#AFTERS == 1, "only one look again at a time")
+    loaded = true
+    ITEMS[7] = { "Chain Leggings", 21 }
+    GetInventoryItemLink = realLink
+    RunAfters()
+    check(Find(ns.Char().snapshot, "Legs").name == "Chain Leggings" and not Find(ns.Char().snapshot, "Legs").loading, "the next look fills it in")
+    GetItemInfo = realInfo
+    pcall(ns.TakeSnapshot)
+end
+
 -- A rotation macro's "not ready" presses are explained, not blamed.
 ns.Char().fights = {}
 MACROS[2] = { name = "Ret Rotation", icon = 1, body = "#showtooltip Judgement\n/castsequence reset=combat Seal of Righteousness, Holy Strike\n/cast Judgement" }

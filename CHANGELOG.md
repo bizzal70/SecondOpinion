@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.15.3
+
+- No more blank gear after logging in. When the game hasn't loaded your items' details yet, SecondOpinion used to save them with no name or item level ("Chest ?" in the report). Now an item that hasn't loaded keeps what the last snapshot knew of it, the report says "not loaded yet" when there's nothing to keep, and SecondOpinion looks again a few seconds later and rewrites the report.
+
 ## 0.15.2
 
 - Charge Rage's failed presses count as harmless. Pressing a Charge macro again while you run in gets "You are in combat" (the game marks you in combat a moment after Charge, so the macro still tries Charge), and its Bloodrage line gets "not ready": both are by design and nothing is lost. These no longer show as a problem in the report or in the line after each fight; other refusals (not enough rage, wrong way, out of range) still do.

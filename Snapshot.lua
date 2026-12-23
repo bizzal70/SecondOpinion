@@ -60,20 +60,46 @@ function ns.Unique(list)
     return out
 end
 
-local function Gear()
-    local gear = {}
+-- Right after logging in, the game may not have an item's details yet:
+-- its name, level and stats come back empty until it loads them (0.15.3).
+-- Such an item keeps what the last snapshot knew of it, if it's the same
+-- item, and the snapshot is taken again a few seconds later.
+local gearLoading = false
+local function Gear(previous)
+    local gear, before = {}, {}
+    gearLoading = false
+    for _, old in ipairs(previous or {}) do
+        if old.slot then before[old.slot] = old end
+    end
     for slot = 1, 18 do
         if SLOTS[slot] then
             local link = GetInventoryItemLink("player", slot)
             if link then
                 local info = { (C_Item and C_Item.GetItemInfo or GetItemInfo)(link) }
                 local enchant = tonumber(link:match("item:%d+:(%d*)") or "") or 0
-                gear[#gear + 1] = {
-                    slot = SLOTS[slot], name = info[1] or link:match("%[(.-)%]"),
-                    quality = info[3], level = ItemLevel(link), required = info[5],
-                    kind = info[9] and _G[info[9]] or info[9], subtype = info[7],
-                    enchanted = enchant > 0, stats = ItemStats(link),
-                }
+                local id = tonumber(link:match("item:(%d+)") or "")
+                local linkName = link:match("%[(.-)%]")
+                if linkName == "" then linkName = nil end
+                local old = before[SLOTS[slot]]
+                if not info[1] then
+                    gearLoading = true
+                    if old and not old.empty and not old.loading and old.name and old.name ~= ""
+                        and ((id and old.id == id) or (not old.id and linkName and old.name == linkName)) then
+                        local copy = {}
+                        for k, v in pairs(old) do copy[k] = v end
+                        copy.id = id
+                        gear[#gear + 1] = copy
+                    else
+                        gear[#gear + 1] = { slot = SLOTS[slot], id = id, name = linkName, loading = true, enchanted = enchant > 0 }
+                    end
+                else
+                    gear[#gear + 1] = {
+                        slot = SLOTS[slot], id = id, name = info[1] or linkName,
+                        quality = info[3], level = ItemLevel(link), required = info[5],
+                        kind = info[9] and _G[info[9]] or info[9], subtype = info[7],
+                        enchanted = enchant > 0, stats = ItemStats(link),
+                    }
+                end
             else
                 gear[#gear + 1] = { slot = SLOTS[slot], empty = true }
             end
@@ -214,6 +240,9 @@ local function Macros()
     return list
 end
 
+local retryPending, retries = false, 0
+local RETRY_AFTER, RETRY_MAX = 3, 5
+
 function ns.TakeSnapshot()
     -- Not in a fight: Forever hides many values then, and the last
     -- snapshot from before it is the better one.
@@ -242,7 +271,21 @@ function ns.TakeSnapshot()
             end
         end
     end
-    snap.gear = ns.Read("gear", Gear)
+    local previous = ns.Char().snapshot
+    snap.gear = ns.Read("gear", Gear, previous and previous.gear)
+    -- Items still loading: look again shortly, then rewrite the report.
+    if gearLoading and retries < RETRY_MAX then
+        if not retryPending and C_Timer and C_Timer.After then
+            retryPending, retries = true, retries + 1
+            C_Timer.After(RETRY_AFTER, function()
+                retryPending = false
+                local ok, again = pcall(ns.TakeSnapshot)
+                if ok and again and ns.WriteReport then pcall(ns.WriteReport) end
+            end)
+        end
+    elseif not gearLoading then
+        retries = 0
+    end
     snap.stats = ns.Read("stats", Stats)
     snap.spells = ns.Unique(Spellbook())
     snap.bars = ns.Read("action bars", Bars)
