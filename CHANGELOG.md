@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.15.4
+
+- **Your level and class stay in view under the title.** With bigger fonts (seen on a handheld) the line used to be cut to "Bizzal, level 8...". When the full "Bizzal, level 8 Warlock" doesn't fit, it now shows a shorter form, like "Bizzal · 8 Warlock".
+
 ## 0.15.3
 
 - No more blank gear after logging in. When the game hasn't loaded your items' details yet, SecondOpinion used to save them with no name or item level ("Chest ?" in the report). Now an item that hasn't loaded keeps what the last snapshot knew of it, the report says "not loaded yet" when there's nothing to keep, and SecondOpinion looks again a few seconds later and rewrites the report.

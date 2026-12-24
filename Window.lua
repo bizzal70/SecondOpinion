@@ -637,7 +637,22 @@ function Refresh(noSnap)
         local key = ns.ResultsKey and ns.ResultsKey()
         window.resultsButton:SetLabel((key and ns.Char().resultsSeen ~= key) and "Results (new)" or "Results")
     end
-    window.subtitle:SetText(("%s, level %s %s"):format(tostring(snap.name), tostring(snap.level), tostring(snap.class)))
+    -- The name line sits between the title and the period buttons; with
+    -- bigger fonts "Bizzal, level 8 Warlock" was cut to "Bizzal, level 8...".
+    -- The first form that fits is shown, so the level and class stay.
+    local name, level, class = tostring(snap.name), tostring(snap.level), tostring(snap.class)
+    local forms = {
+        ("%s, level %s %s"):format(name, level, class),
+        ("%s · %s %s"):format(name, level, class),
+        ("Level %s %s"):format(level, class),
+        ("Lv %s %s"):format(level, class),
+    }
+    local okRoom, room = pcall(window.subtitle.GetWidth, window.subtitle)
+    room = okRoom and tonumber(room) or 0
+    for index, words in ipairs(forms) do
+        window.subtitle:SetText(words)
+        if room <= 0 or L.TextWidth(window.subtitle) <= room or index == #forms then break end
+    end
     for _, button in ipairs(periodButtons) do
         local on = button.key == Period()
         button.fill:SetColorTexture(on and ACCENT[1] * 0.45 or 1, on and ACCENT[2] * 0.45 or 1, on and ACCENT[3] * 0.45 or 1, on and 1 or 0.07)
