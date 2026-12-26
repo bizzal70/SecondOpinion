@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.17.0
+
+- A macro your plan made is removed by itself once no plan asks for it and it is on none of your bars or keys. One you changed, or still have on a bar, stays.
+
 ## 0.16.1
 
 - 0.16.0 left out the macro check's own file, so it couldn't run. It's in now.

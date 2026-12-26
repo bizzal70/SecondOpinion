@@ -874,6 +874,24 @@ do
     check(ns.MakePlanMacro(SecondOpinionPlan[ns.FolderName()].items[3]), "a plan macro can be made in one press")
     pcall(ns.TakeSnapshot)
     check(ns.PlanState().done == 3, "and then it ticks itself")
+    -- 0.17.0: a plan macro goes by itself once no plan asks for it and it's
+    -- on no bar; changed by you, or on a bar, it stays.
+    check(char.planMacros and char.planMacros.Opener == "/cast Judgement\n/startattack", "the plan macro it made is remembered")
+    check(#ns.TidyPlanMacros() == 0 and GetMacroIndexByName("Opener") > 0, "while the plan asks for it, it stays")
+    local realPlan = ns.Plan
+    ns.Plan = function() return { items = {} } end
+    ACTIONS[90] = { kind = "macro", id = 1, text = "Opener" }
+    check(#ns.TidyPlanMacros() == 0 and GetMacroIndexByName("Opener") > 0, "on a bar, it stays")
+    ACTIONS[90] = nil
+    local removed = ns.TidyPlanMacros()
+    check(#removed == 1 and GetMacroIndexByName("Opener") == 0 and PRINTED[#PRINTED]:find("your plan no longer uses it", 1, true), "no longer in the plan and on no bar, it's removed")
+    CreateMacro("Mine", 1, "/say mine", true)
+    char.planMacros.Mine = "/cast something else"
+    check(#ns.TidyPlanMacros() == 0 and GetMacroIndexByName("Mine") > 0 and char.planMacros.Mine == nil, "one you changed is yours: forgotten, not removed")
+    DeleteMacro(GetMacroIndexByName("Mine"))
+    ns.Plan = realPlan
+    check(ns.MakePlanMacro(SecondOpinionPlan[ns.FolderName()].items[3]), "made again for the rest of these checks")
+    pcall(ns.TakeSnapshot)
     SlashCmdList.SECONDOPINION("")
     SlashCmdList.SECONDOPINION("")
     check(AllTexts():find("Your plan (3 of 5 done, from the plan file)", 1, true), "the window shows the plan at the top, and where it came from")

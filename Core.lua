@@ -209,6 +209,7 @@ frame:SetScript("OnEvent", function(self, event, arg)
         if ns.FoeWatchStart then ns.FoeWatchStart() end
         if C_Timer then
             C_Timer.After(3, function() pcall(ns.TakeSnapshot); pcall(ns.WriteReport) end)
+            C_Timer.After(5, function() if ns.TidyPlanMacros then pcall(ns.TidyPlanMacros) end end)
         end
         for _, name in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE" }) do
             pcall(self.RegisterEvent, self, name)

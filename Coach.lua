@@ -288,9 +288,58 @@ function ns.MakePlanMacro(item)
     if not (item.macro and item.body and CreateMacro) then return false, "nothing to make" end
     if InCombatLockdown and InCombatLockdown() then return false, "not in a fight" end
     if GetMacroIndexByName and GetMacroIndexByName(item.macro) and GetMacroIndexByName(item.macro) > 0 then return false, "it's already there" end
-    local ok, err = pcall(CreateMacro, item.macro:sub(1, 16), "INV_Misc_QuestionMark", item.body:sub(1, 255), true)
+    local name, body = item.macro:sub(1, 16), item.body:sub(1, 255)
+    local ok, err = pcall(CreateMacro, name, "INV_Misc_QuestionMark", body, true)
     if not ok then return false, tostring(err) end
+    -- Remembered, so it can go again once no plan asks for it.
+    local char = ns.Char()
+    char.planMacros = char.planMacros or {}
+    char.planMacros[name] = body
     return true
+end
+
+-- 0.17.0: a macro a plan made, once no plan asks for it any more and it's
+-- on none of your bars or keys, is removed (the plan's own macros only,
+-- with the text the plan gave them). One you changed is yours: forgotten,
+-- never removed. Returns the names removed.
+local function Clean(text) return ((text or ""):gsub("\r", ""):gsub("%s+$", "")) end
+function ns.TidyPlanMacros()
+    if (InCombatLockdown and InCombatLockdown()) or type(DeleteMacro) ~= "function" then return {} end
+    local char = ns.Char()
+    if type(char.planMacros) ~= "table" or not next(char.planMacros) then return {} end
+    local wanted = {}
+    local plan = ns.Plan()
+    for _, item in ipairs(plan and plan.items or {}) do
+        if type(item) == "table" and type(item.macro) == "string" then wanted[item.macro:sub(1, 16)] = true end
+    end
+    local onBars = {}
+    for slot = 1, 500 do
+        local okInfo, kind = pcall(GetActionInfo, slot)
+        if okInfo and kind == "macro" then
+            local okText, text = pcall(GetActionText, slot)
+            if okText and type(text) == "string" then onBars[text] = true end
+        end
+    end
+    local removed = {}
+    for name, body in pairs(char.planMacros) do
+        if not wanted[name] then
+            local okIndex, index = pcall(GetMacroIndexByName, name)
+            index = okIndex and type(index) == "number" and index or 0
+            local okInfo, _, _, current = pcall(GetMacroInfo, index)
+            local okKey, key = pcall(GetBindingKey, "MACRO " .. name)
+            if index == 0 or not okInfo or Clean(current) ~= Clean(body) then
+                char.planMacros[name] = nil
+            elseif not onBars[name] and not (okKey and key) and pcall(DeleteMacro, index) then
+                char.planMacros[name] = nil
+                removed[#removed + 1] = name
+            end
+        end
+    end
+    table.sort(removed)
+    if #removed > 0 and ns.Print then
+        ns.Print("Removed " .. table.concat(removed, ", ") .. ": your plan no longer uses " .. (#removed > 1 and "them" or "it") .. ", and " .. (#removed > 1 and "they were" or "it was") .. " on none of your bars.")
+    end
+    return removed
 end
 
 ---------------------------------------------------------------------------
