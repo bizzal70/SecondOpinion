@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.16.1
+
+- 0.16.0 left out the macro check's own file, so it couldn't run. It's in now.
+
 ## 0.16.0
 
 - **New macro check.** The report and its Results page now say which macros to clean up:
