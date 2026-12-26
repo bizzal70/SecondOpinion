@@ -1,5 +1,16 @@
 # SecondOpinion
 
+## 0.16.0
+
+- **New macro check.** The report and its Results page now say which macros to clean up:
+  - macros on no bar or key, with how many of your 18 slots you use
+  - copies of the same macro
+  - empty macros, and macros that cast no spell you know
+  - a macro that a bigger one on your bars already covers
+  - MacroKit macros on your bars that you didn't press in the fights looked at
+  - MacroKit macros ready to add, and MacroKit macros that do more than a plain one of yours (needs MacroKit 0.30.0)
+- The hunter Melee macro's "Out of range" and "Target too close" messages are reported as harmless, like Shot or Stab's were.
+
 ## 0.15.5
 
 - MacroKit's Shot or Stab: "Out of range" from Raptor Strike while you shoot, and "Target too close" from Auto Shot once an enemy reaches you, are reported as harmless, not as presses to fix.

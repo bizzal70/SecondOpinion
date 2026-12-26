@@ -290,6 +290,11 @@ function ns.TakeSnapshot()
     snap.spells = ns.Unique(Spellbook())
     snap.bars = ns.Read("action bars", Bars)
     snap.macros = ns.Read("macros", Macros)
+    -- What MacroKit offers this character, for the macro check (Macros.lua).
+    if type(MacroKit_Offers) == "function" then
+        local ok, offers = pcall(MacroKit_Offers)
+        if ok and type(offers) == "table" then snap.macroKit = offers end
+    end
     snap.bindings = ns.Read("key bindings", Bindings)
     ns.Char().snapshot = snap
     return snap

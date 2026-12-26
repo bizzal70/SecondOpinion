@@ -772,6 +772,51 @@ do
     local _, meleeSet = ns.RotationMacroWith(melee, "Raptor Strike")
     check(not meleeSet["Auto Shot"], "a melee-only macro doesn't shoot")
 
+    -- 0.16.0: the macro check.
+    do
+        local snap = {
+            spells = { "Raptor Strike", "Mongoose Bite", "Wing Clip", "Auto Shot", "Arcane Shot", "Freezing Trap" },
+            bars = { { name = "macro: Melee" }, { name = "macro: Trap" }, { name = "macro: Arcane" } },
+            bindings = {},
+            macros = {
+                { name = "Melee", perChar = true, body = "/targetenemy [noharm][dead]\n/startattack [harm,nodead]\n/cast [mod:shift] Wing Clip; Raptor Strike\n/cast [nomod,harm,nodead] Mongoose Bite" },
+                { name = "Stab", perChar = true, body = "/cast Raptor Strike\n/cast Mongoose Bite" },
+                { name = "Stab2", perChar = true, body = "/cast   raptor strike\n/cast Mongoose Bite  " },
+                { name = "Old", perChar = true, body = "/cast Fireball" },
+                { name = "Blank", perChar = true, body = "  " },
+                { name = "Trap", perChar = true, body = "#showtooltip\n/cast [mod:ctrl] Explosive Trap; Freezing Trap" },
+                { name = "Arcane", perChar = true, body = "/cast Arcane Shot" },
+                { name = "Shared", body = "/cast Fireball" },
+            },
+            macroKit = {
+                { name = "Melee", status = "have", spells = { "Raptor Strike" } },
+                { name = "Trap", status = "have", spells = { "Freezing Trap" } },
+                { name = "Arcane Shot", status = "ready", desc = "Arcane Shot on mouseover or target", spells = { "Arcane Shot" } },
+                { name = "Aspect", status = "needs", spells = { "Aspect of the Hawk" } },
+                { name = "Feign Death", status = "ready", manual = true, spells = { "Feign Death" } },
+            },
+        }
+        local fights = {}
+        for i = 1, 20 do fights[i] = { casts = { { spell = "Raptor Strike" }, { spell = "Arcane Shot" } } } end
+        local found = ns.MacroFindings(snap, fights)
+        local all = {}
+        for _, f in ipairs(found) do all[#all + 1] = f.title .. ": " .. f.saw end
+        local text = table.concat(all, " || ")
+        check(text:find("on no bar or key: Not on any button or key: Stab, Stab2, Old and Blank. You use 7 of your 18", 1, true), "macros on no bar or key, this character's only: " .. text)
+        check(text:find("The same text: Stab and Stab2; Old and Shared.", 1, true), "copies, whatever the spacing and case: " .. text)
+        check(text:find("cast no spell you know: Their spells aren't in your spellbook: Old (Fireball) and Shared (Fireball).", 1, true), "macros casting no spell you know: " .. text)
+        check(text:find("1 empty macro", 1, true), "an empty one")
+        check(text:find("Stab (your Melee casts all of it)", 1, true), "a macro a bigger one on your bars covers")
+        check(text:find("didn't press in 20 fights: On your bars, but none of their spells was cast: Trap.", 1, true), "a MacroKit macro on your bars that nothing was pressed from")
+        check(text:find("ready for you: Ready to add, with spells you know: Arcane Shot.", 1, true), "MacroKit's ready ones")
+        check(text:find("MacroKit's Arcane Shot for your Arcane", 1, true), "and a fuller one for a plain macro of yours")
+        check(not text:find("Feign Death", 1, true), "window-only extras aren't pushed while there are ready ones")
+        check(#ns.MacroFindings({ macros = {} }) == 0, "nothing to say without macros")
+        snap.macroKit = nil
+        local without = ns.MacroFindings(snap, fights)
+        for _, f in ipairs(without) do check(not f.title:find("MacroKit", 1, true), "without MacroKit, no MacroKit advice: " .. f.title) end
+    end
+
     -- History: lines and a trend once there are 3 days with fights.
     local clockWas = CLOCK
     CLOCK = os.time()

@@ -328,7 +328,7 @@ local function MacroSet(body)
     local set = {}
     for _, name in ipairs(names) do set[name] = true end
     -- 0.15.5: a hunter macro that starts attacking and tries Raptor Strike
-    -- (MacroKit's Shot or Stab) fires Auto Shot at range too.
+    -- (MacroKit's hunter Melee) fires Auto Shot at range too.
     if set["Raptor Strike"] and tostring(body or ""):find("/startattack", 1, true) then set["Auto Shot"] = true end
     return set
 end
@@ -612,6 +612,12 @@ function ns.Analyze(period)
         Add("worth", "Bars", ("%d spell%s not on your bars"):format(#off, #off == 1 and "" or "s"),
             "Not on a button or in a macro: " .. table.concat(shown, ", ") .. (#off > 5 and (" and " .. (#off - 5) .. " more") or "") .. ".",
             "Not every spell needs a button, but any you'd use in a fight should have one. Drag them from your spellbook (P).")
+    end
+
+    -- Macros: what to clean up, and MacroKit's fuller ones (Macros.lua).
+    if ns.MacroFindings then
+        local okMacros, found = pcall(ns.MacroFindings, snap, fights)
+        for _, f in ipairs(okMacros and found or {}) do Add(f.level, "Macros", f.title, f.saw, f.todo) end
     end
 
     -- Leveling pace, when SessionRecap is running.
