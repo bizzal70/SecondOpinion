@@ -761,6 +761,17 @@ do
     check(#names == 4 and names[1] == "Seal of Righteousness", "a macro's spells are read by whole name")
     check(ns.RotationMacroWith({ macros = { { name = "M", body = "/cast Seal of Righteousness\n/cast Judgement" } } }, "Seal") == nil, "\"Seal\" doesn't match \"Seal of Righteousness\"")
 
+    -- 0.15.5: MacroKit's Shot or Stab: distance messages are harmless.
+    local stab = { macros = { { name = "Shot or Stab", body = "#showtooltip Auto Shot\n/targetenemy [noharm][dead]\n/petattack [harm,nodead]\n/startattack [harm,nodead]\n/cast [harm,nodead] Raptor Strike\n/cast [harm,nodead] Mongoose Bite" } } }
+    local stabName, stabSet = ns.RotationMacroWith(stab, "Auto Shot", { ["Auto Shot"] = 200, ["Raptor Strike"] = 30 })
+    check(stabName == "Shot or Stab" and stabSet["Auto Shot"] and stabSet["Raptor Strike"], "Shot or Stab counts as shooting and stabbing")
+    check(ns.MacroExpectedText("Target too close", stabSet) == true and ns.MacroExpectedText("Out of range.", stabSet) == true,
+        "and its too-close and out-of-range messages are expected")
+    check(ns.MacroExpectedText("Out of range.", { ["Judgement"] = true, ["Holy Strike"] = true }) == false, "but not for other macros")
+    local melee = { macros = { { name = "Melee", body = "/cast Raptor Strike\n/cast Mongoose Bite" } } }
+    local _, meleeSet = ns.RotationMacroWith(melee, "Raptor Strike")
+    check(not meleeSet["Auto Shot"], "a melee-only macro doesn't shoot")
+
     -- History: lines and a trend once there are 3 days with fights.
     local clockWas = CLOCK
     CLOCK = os.time()

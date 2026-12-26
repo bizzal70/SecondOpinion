@@ -327,6 +327,9 @@ local function MacroSet(body)
     if #names < 2 then return nil end
     local set = {}
     for _, name in ipairs(names) do set[name] = true end
+    -- 0.15.5: a hunter macro that starts attacking and tries Raptor Strike
+    -- (MacroKit's Shot or Stab) fires Auto Shot at range too.
+    if set["Raptor Strike"] and tostring(body or ""):find("/startattack", 1, true) then set["Auto Shot"] = true end
     return set
 end
 function ns.RotationMacroWith(snap, spell, fails)
@@ -360,9 +363,20 @@ local function InCombatText(text)
     if type(text) ~= "string" then return false end
     return text == _G.SPELL_FAILED_AFFECTING_COMBAT or text:lower() == "you are in combat"
 end
+-- 0.15.5: a macro that shoots and tries Raptor Strike on every press is
+-- told "Out of range." for Raptor Strike while the enemy is far, and
+-- "Target too close" for Auto Shot once it reaches you: the other half of
+-- the macro does the work then.
+local function RangeText(text)
+    if type(text) ~= "string" then return false end
+    local lower = text:lower()
+    return text == _G.SPELL_FAILED_OUT_OF_RANGE or text == _G.ERR_OUT_OF_RANGE or text == _G.SPELL_FAILED_TOO_CLOSE
+        or lower == "out of range." or lower == "out of range" or lower == "target too close"
+end
 function ns.MacroExpectedText(text, spells)
     if ns.NotReadyText(text) then return true, "ready" end
     if spells and spells["Charge"] and InCombatText(text) then return true, "combat" end
+    if spells and spells["Raptor Strike"] and spells["Auto Shot"] and RangeText(text) then return true, "range" end
     return false
 end
 
@@ -453,7 +467,7 @@ function ns.Analyze(period)
         end
         if all == 0 or mine / all < 0.8 then rotation = nil end
     end
-    local errorCount, notReady, namedSpell, inCombat = 0, 0, false, 0
+    local errorCount, notReady, namedSpell, inCombat, inRange = 0, 0, false, 0, 0
     for _, pair in ipairs(Sorted(now.errors)) do
         local text, count = pair[1], pair[2]
         errorCount = errorCount + count
@@ -463,6 +477,7 @@ function ns.Analyze(period)
         if expected then
             notReady = notReady + count
             if why == "combat" then inCombat = inCombat + count end
+            if why == "range" then inRange = inRange + count end
         elseif count >= 3 and #out.findings < 12 then
             for _, rule in ipairs(ERRORS) do
                 if lower:find(rule[1], 1, true) then plain, todo = rule[2], rule[3]; break end
@@ -481,7 +496,12 @@ function ns.Analyze(period)
                 todo, FightWith(fights, text))
         end
     end
-    if notReady > 0 and inCombat > 0 then
+    if notReady > 0 and inRange > 0 then
+        Add("good", "Rotation", ("Your %s macro's failed presses are harmless"):format(rotation),
+            ("The game refused %d presses, mostly %s (%d failed casts): %d times for distance (Raptor Strike is out of range while you shoot, and Auto Shot is too close once an enemy reaches you), and %d times a spell that wasn't ready. Your %s macro tries both on every press, so whichever fits the distance still lands: nothing is lost."):format(
+                notReady, spell, spellCount, inRange, notReady - inRange, rotation),
+            "Keep pressing the macro. If the red messages bother you, MacroKit can hide them.")
+    elseif notReady > 0 and inCombat > 0 then
         Add("good", "Rotation", ("Your %s macro's failed presses are harmless"):format(rotation),
             ("The game refused %d presses, mostly %s (%d failed casts): %d times \"You are in combat\" from pressing again while you ran in (the game marks you in combat a moment after Charge, so the macro still tries Charge), and %d times a spell that wasn't ready. Your %s macro tries each spell on every press, so the rest of it still runs: nothing is lost."):format(
                 notReady, spell, spellCount, inCombat, notReady - inCombat, rotation),

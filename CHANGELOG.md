@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.15.5
+
+- MacroKit's Shot or Stab: "Out of range" from Raptor Strike while you shoot, and "Target too close" from Auto Shot once an enemy reaches you, are reported as harmless, not as presses to fix.
+
 ## 0.15.4
 
 - **Your level and class stay in view under the title.** With bigger fonts (seen on a handheld) the line used to be cut to "Bizzal, level 8...". When the full "Bizzal, level 8 Warlock" doesn't fit, it now shows a shorter form, like "Bizzal · 8 Warlock".
