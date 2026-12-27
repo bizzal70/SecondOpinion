@@ -734,6 +734,28 @@ do
     -- A wand stopped for good: the wait after it is idle again.
     local stopped = { { t = 0, spell = "Shoot", wand = true, auto = true }, { t = 10, spell = "Corruption" } }
     check(ns.SpanLength((ns.IdleStretches(stopped, 11, false))) > 8, "a long stop after the wand is idle")
+    check(f.wandCounted, "a new fight is already counted with the wand rule")
+
+    -- Wand fights saved before 0.15.1 kept their old idle; they are counted
+    -- again once, and their day with them (0.17.1, Shannin's 8 Dec fights).
+    do
+        local keepF, keepD = char.fights, char.days
+        local oldWand = { date = "2026-12-08 20:14:34", duration = 19.6, idle = 13.8, idleAll = 13.8, casts = {
+            { t = 2.6, spell = "Smite" }, { t = 6.7, spell = "Shoot", auto = true }, { t = 7.9, spell = "Shoot", auto = true },
+            { t = 9.3, spell = "Shoot", auto = true }, { t = 10.6, spell = "Shoot", auto = true }, { t = 11.9, spell = "Shoot", auto = true },
+            { t = 13.2, spell = "Shoot", auto = true }, { t = 14.5, spell = "Shoot", auto = true }, { t = 15.8, spell = "Shoot", auto = true },
+            { t = 17.1, spell = "Shoot", auto = true }, { t = 18.3, spell = "Shoot", auto = true } } }
+        local melee = { date = "2026-12-08 20:20:00", duration = 10, idle = 6, idleAll = 6, casts = { { t = 0, spell = "Smite" } } }
+        char.fights = { oldWand, melee }
+        char.days = { { date = "2026-12-08", fights = 2, seconds = 29.6, idle = 19.8 } }
+        check(ns.RecountWandFights(), "old wand fights are counted again")
+        check(oldWand.idle < 5, "an old wand fight's idle drops to the real stops (" .. tostring(oldWand.idle) .. ")")
+        check(melee.idle == 6, "a fight with no wand keeps its idle")
+        check(char.days[1].idle < 10.5, "the day loses the miscounted seconds (" .. tostring(char.days[1].idle) .. ")")
+        local was = oldWand.idle
+        check(not ns.RecountWandFights() and oldWand.idle == was, "and only once")
+        char.fights, char.days = keepF, keepD
+    end
 
     -- Leaving combat before the death event still records the death.
     UnitIsDeadOrGhost = function() return true end

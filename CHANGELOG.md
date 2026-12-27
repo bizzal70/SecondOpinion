@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.17.1
+
+- Wand fights saved before 0.15.1 are counted again once: their wand shots were counted as standing still, so a caster who finished mobs with the wand could show 44% idle when it was really about 4%. Their days and experiment verdicts are updated too.
+
 ## 0.17.0
 
 - A macro your plan made is removed by itself once no plan asks for it and it is on none of your bars or keys. One you changed, or still have on a bar, stays.

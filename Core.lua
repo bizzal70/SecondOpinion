@@ -195,6 +195,7 @@ frame:SetScript("OnEvent", function(self, event, arg)
         ns.loggingOut = false
         pcall(ns.MoveOldRecord)
         if ns.RewaitOldFights then pcall(ns.RewaitOldFights) end
+        if ns.RecountWandFights then pcall(ns.RecountWandFights) end
         local char = ns.Char()
         -- "This session": the fights since this login. A /reload (Save the
         -- file reloads) comes back within moments and keeps the session.

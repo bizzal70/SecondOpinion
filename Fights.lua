@@ -253,6 +253,46 @@ function ns.RewaitOldFights()
     return changed
 end
 
+-- Fights saved before 0.15.1 counted a caster's wand shots as standing
+-- still, so a priest who finished every mob with the wand (as their plan
+-- said) showed 70% idle for those fights. Count them again with today's
+-- rule, once (f.wandCounted), take their waiting out again, and take the
+-- difference out of their day (0.17.1).
+function ns.RecountWandFights()
+    local char = ns.Char()
+    local cds = ns.Cooldowns()
+    local changed = false
+    for _, f in ipairs(char.fights or {}) do
+        if not f.wandCounted then
+            f.wandCounted = true
+            local wand = false
+            for _, c in ipairs(f.casts or {}) do
+                if IsWand(c) then wand = true break end
+            end
+            if wand then
+                local old = f.idle or 0
+                local stretches, first, longest = ns.IdleStretches(f.casts, f.duration, f.died)
+                local whole = Length(stretches)
+                if whole < (f.idleAll or old) then
+                    f.idle, f.idleAll, f.waiting, f.waitFor = whole, nil, nil, nil
+                    f.firstCast, f.longestGap = first, longest
+                    pcall(ns.TakeOutWaiting, f, cds)
+                    local taken = old - (f.idle or 0)
+                    if taken > 0 then
+                        changed = true
+                        local date = type(f.date) == "string" and f.date:sub(1, 10)
+                        for _, d in ipairs(char.days or {}) do
+                            if d.date == date and d.idle then d.idle = math.max(0, d.idle - taken) end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if changed and ns.Rejudge then pcall(ns.Rejudge) end
+    return changed
+end
+
 -- The newest damage meter session's id, or nil.
 local function NewestMeterId()
     local sessions = C_DamageMeter and ns.Read("meter: sessions list", C_DamageMeter.GetAvailableCombatSessions)
@@ -518,6 +558,7 @@ local function Stop()
     saved.firstCast = first
     saved.idle, saved.longestGap = Length(stretches), longest
     pcall(ns.TakeOutWaiting, saved)
+    saved.wandCounted = true
     saved.start = nil
     local char = ns.Char()
     char.nextId = (char.nextId or 0) + 1
