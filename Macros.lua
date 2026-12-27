@@ -47,6 +47,30 @@ end
 ns.MacroWords = Words
 
 -- The findings, each as { level, title, saw, todo }.
+-- MacroKit's one-button rotation for this character (0.18.0): the offer,
+-- and whether it's on a bar or key. MacroKit 0.32.0 writes it with only
+-- the spells the character knows, for its spec, and writes it again as it
+-- levels, trains or respecs.
+function ns.RotationOffer(snap)
+    local offers = type(snap) == "table" and type(snap.macroKit) == "table" and snap.macroKit or {}
+    for _, offer in ipairs(offers) do
+        if offer.rotation and not offer.skipped and offer.status ~= "needs" then
+            local places = ns.SpellPlaces(snap)
+            return offer, places.usedMacros[offer.name] and true or false
+        end
+    end
+end
+
+-- One line for the report: the rotation macro and what it does now.
+function ns.RotationLine(snap)
+    local offer, onBar = ns.RotationOffer(snap)
+    if not offer then return nil end
+    local where = offer.status == "have" and (onBar and "on a bar" or "made but NOT on any bar or key") or "not added yet"
+    local text = tostring(offer.body or ""):gsub("|", "/"):gsub("\n", " / ")
+    return ("- One-button rotation: %s, from MacroKit (%s). MacroKit rewrites it by itself as they level, train or respec, with the spells they know for their spec. Its text now: `%s`. Coach around this button; a better rotation is a change to MacroKit's, not a new macro."):format(
+        offer.name, where, text)
+end
+
 -- fights: the fights the report looks at (for what was cast).
 function ns.MacroFindings(snap, fights)
     local out = {}
@@ -174,11 +198,23 @@ function ns.MacroFindings(snap, fights)
         end
     end
 
+    -- The one-button rotation (0.18.0): made and on a button, or said.
+    local rotation, rotationOnBar = ns.RotationOffer(snap)
+    if rotation and rotation.status == "ready" then
+        Add("worth", "MacroKit has a one-button rotation for you: " .. rotation.name,
+            "It does your whole rotation on one button, with only the spells you know, and MacroKit keeps it up to date as you level, train or respec.",
+            "Open MacroKit (/macrokit), add " .. rotation.name .. " and put it on your main button.")
+    elseif rotation and rotation.status == "have" and not rotationOnBar then
+        Add("worth", "Your " .. rotation.name .. " isn't on a button",
+            "MacroKit made it and keeps it up to date as you level, train or respec, but it's on no bar or key, so it can't help yet.",
+            "Drag it from the macro window (/macro) onto your main button and press it again and again through each fight.")
+    end
+
     -- MacroKit: ready to add, and better versions of yours.
     if #offers > 0 then
         local ready, manual = {}, {}
         for _, offer in ipairs(offers) do
-            if offer.status == "ready" and not offer.skipped then
+            if offer.status == "ready" and not offer.skipped and offer ~= rotation then
                 if offer.manual then manual[#manual + 1] = offer.name else ready[#ready + 1] = offer.name end
             end
         end

@@ -143,6 +143,8 @@ local function CharacterPart(lines, snap)
     else
         lines[#lines + 1] = "- Known spells not on any bar, key or macro: " .. (#places.off > 0 and table.concat(places.off, ", ") or "none")
     end
+    local rotation = ns.RotationLine and ns.RotationLine(snap)
+    if rotation then lines[#lines + 1] = rotation end
     lines[#lines + 1] = ""
     -- This character's macros, and the account's that it uses (on a bar or
     -- key, or casting a spell it knows); other classes' macros are left out.
@@ -437,6 +439,8 @@ local function ShortCharacter(lines, snap)
         if name then macros[#macros + 1] = name end
     end
     if #macros > 0 then lines[#lines + 1] = "- Macros on bars: " .. table.concat(ns.Unique(macros), ", ") end
+    local rotation = ns.RotationLine and ns.RotationLine(snap)
+    if rotation then lines[#lines + 1] = rotation end
     lines[#lines + 1] = ""
 end
 

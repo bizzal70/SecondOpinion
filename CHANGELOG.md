@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.18.0
+
+- Names your class's one-button rotation from MacroKit: says when it is ready to add or made but on no button, and the report shows the AI its current text so the coaching builds on it.
+
 ## 0.17.1
 
 - Wand fights saved before 0.15.1 are counted again once: their wand shots were counted as standing still, so a caster who finished mobs with the wand could show 44% idle when it was really about 4%. Their days and experiment verdicts are updated too.

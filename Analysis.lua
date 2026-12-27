@@ -437,7 +437,11 @@ function ns.Analyze(period)
                 ("Idle %d%% of fight time"):format(now.idlePct),
                 ("For %s of %s seconds of fighting you pressed nothing you could have. Longest gap: %s seconds. (A global cooldown after each press, and waiting for your cooldowns, don't count.)%s"):format(
                     Fmt(now.idle), Fmt(now.time), Fmt(now.stall), note),
-                "Between your big spells, keep pressing your main attack or a filler spell. MacroKit has one-button rotation macros that do this for you.",
+                (function()
+                    local offer = ns.RotationOffer and ns.RotationOffer(snap)
+                    if offer then return "Between your big spells, keep pressing your main attack or a filler spell. MacroKit's " .. offer.name .. " does this on one button: press it again and again through the fight." end
+                    return "Between your big spells, keep pressing your main attack or a filler spell. MacroKit has one-button rotation macros that do this for you."
+                end)(),
                 now.idlest)
         elseif before.fights >= 2 and before.time > 0 and before.idlePct - now.idlePct >= 5 then
             Add("good", "Rotation", ("Idle time down to %d%%"):format(now.idlePct),

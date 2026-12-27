@@ -834,6 +834,28 @@ do
         check(text:find("MacroKit's Arcane Shot for your Arcane", 1, true), "and a fuller one for a plain macro of yours")
         check(not text:find("Feign Death", 1, true), "window-only extras aren't pushed while there are ready ones")
         check(#ns.MacroFindings({ macros = {} }) == 0, "nothing to say without macros")
+        -- MacroKit's one-button rotation (0.18.0).
+        do
+            local rot = { name = "Priest Rotation", status = "ready", rotation = true, spells = { "Smite" },
+                body = "#showtooltip\n/targetenemy [noharm][dead]\n/castsequence [harm] reset=combat Shadow Word: Pain, Smite" }
+            local s = { spells = { "Smite", "Shadow Word: Pain" }, bars = {}, bindings = {},
+                macros = { { name = "Mine", perChar = true, body = "/cast Smite" } }, macroKit = { rot } }
+            local function Titles(list) local o = {}; for _, f in ipairs(list) do o[#o + 1] = f.title end; return table.concat(o, " || ") end
+            local titles = Titles(ns.MacroFindings(s, {}))
+            check(titles:find("MacroKit has a one-button rotation for you: Priest Rotation", 1, true)
+                and not titles:find("macro ready for you", 1, true), "a rotation ready to add is named on its own: " .. titles)
+            rot.status = "have"
+            s.macros[#s.macros + 1] = { name = "Priest Rotation", perChar = true, body = rot.body }
+            titles = Titles(ns.MacroFindings(s, {}))
+            check(titles:find("Your Priest Rotation isn't on a button", 1, true), "made but on no bar: said: " .. titles)
+            s.bars = { { name = "macro: Priest Rotation" } }
+            titles = Titles(ns.MacroFindings(s, {}))
+            check(not titles:find("Priest Rotation", 1, true), "on a bar: nothing to say")
+            local line = ns.RotationLine(s)
+            check(line and line:find("Priest Rotation, from MacroKit (on a bar)", 1, true)
+                and line:find("`#showtooltip / /targetenemy [noharm][dead] / /castsequence", 1, true), "the report shows the AI the rotation and its text: " .. tostring(line))
+            check(ns.RotationLine({ macroKit = {} }) == nil, "no rotation, no line")
+        end
         snap.macroKit = nil
         local without = ns.MacroFindings(snap, fights)
         for _, f in ipairs(without) do check(not f.title:find("MacroKit", 1, true), "without MacroKit, no MacroKit advice: " .. f.title) end
