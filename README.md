@@ -88,6 +88,8 @@ Also: when you target an enemy that killed you before, a line in chat says how a
 
 ## Controller and handheld
 
+With the game's controller menus on, a line under the window says what each button does right now, with pictures that match your controller (Xbox, PlayStation or Nintendo).
+
 - The D-pad moves through the window and **A** presses.
 - **B goes back**: it closes the Ask, Paste or Options page first.
 - **Y** opens Ask my AI. On the Ask page, Y is Save (reloads); on the Paste page, Y is Use this plan.

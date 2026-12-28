@@ -1078,7 +1078,7 @@ ns.HELP_TEXT = table.concat({
     "Then start again at 2: your AI sees your last 30 days each time, so it can tell what's working.",
     "",
     Y .. "On a controller|r",
-    "D-pad moves, A presses, B goes back. Y is Ask my AI, and on each page Y presses the green button with the Y on it. With the free SO Bridge helper running on your computer or handheld, Copy for me and Load answer do the copying and pasting, no keyboard needed (it's on SecondOpinion's GitHub page). Without it, use the on-screen keyboard, or Save and give an AI app the file.",
+    "{DPAD} moves, {A} presses, {B} goes back. {Y} is Ask my AI, and on each page {Y} presses the green button with the {Y} on it. With the free SO Bridge helper running on your computer or handheld, Copy for me and Load answer do the copying and pasting, no keyboard needed (it's on SecondOpinion's GitHub page). Without it, use the on-screen keyboard, or Save and give an AI app the file.",
     "",
     Y .. "At the top|r",
     "Since my change, This session and Last 20 fights pick which fights the numbers and advice use.",
@@ -1098,8 +1098,9 @@ local function BuildHelp()
     local text = L.Text(child, "GameFontHighlight", "LEFT", true)
     text:SetPoint("TOPLEFT")
     text:SetWidth(L.WIDTH - 90)
-    text:SetText(ns.HELP_TEXT)
+    text:SetText(ns.PadHints.Fill(ns.HELP_TEXT, 18))
     help:SetScript("OnShow", function()
+        text:SetText(ns.PadHints.Fill(ns.HELP_TEXT, 18))   -- the controller in use now
         child:SetHeight((text:GetStringHeight() or 400) + 10)
         scroll:SetVerticalScroll(0)
     end)
@@ -1162,6 +1163,13 @@ local function Create()
     if ns.CloseWithPadB then ns.CloseWithPadB(window, addonName .. "Window") end
     window.wantScale = SecondOpinionDB.big and 1.2 or 1
     -- B (and Escape's close handler) leaves a page over the window first.
+    -- The bar under the window: B says Back while a page is over it.
+    window.padHints = function()
+        local results = ns.ResultsCover and ns.ResultsCover()
+        for _, page in ipairs({ pasteCover or false, askCover or false, help or false, options or false, results or false }) do
+            if page and page:IsShown() then return { close = "Back" } end
+        end
+    end
     window.padBack = function()
         if pasteCover and pasteCover:IsShown() then pasteCover:Hide(); return true end
         if askCover and askCover:IsShown() then askCover:Hide(); return true end

@@ -1,5 +1,11 @@
 # SecondOpinion
 
+## 0.19.0
+
+- **With a controller, a line under the window says what each button does right now,** and changes as you move. The pictures match your controller: Cross and Circle on PlayStation, A and B on Xbox, Nintendo's own letters. They only show while the game's controller cursor is on the window.
+- Help shows the pictures of your controller's buttons, and B says Back while a page is open over the window.
+- New file: needs a full restart of the game (not just /reload).
+
 ## 0.18.0
 
 - Names your class's one-button rotation from MacroKit: says when it is ready to add or made but on no button, and the report shows the AI its current text so the coaching builds on it.
