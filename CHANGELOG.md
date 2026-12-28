@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.20.1
+
+- **Crafted upgrades count only the damage your spells do.** "Frost Damage" counted like Spell Power for a warlock; now each spec counts the schools it casts.
+
 ## 0.20.0
 
 - **With a controller, tooltips no longer cover the window.** With room beside the window, the tooltip sits there. With no room, as on a handheld, the list stays clear and the line of button hints says **X Details**: X shows the tooltip under or over the row you're on, and keeps showing it as you move. X again puts it away. X keeps its usual job when there is nothing to show.

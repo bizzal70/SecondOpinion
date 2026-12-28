@@ -622,6 +622,11 @@ check(ns.SpecKey("PRIEST", {}, nil) == "PRIEST/shadow" and ns.SpecKey("PALADIN",
     "the spec: the tree with the most points, else the usual leveling one")
 check(ns.StatPageURL("PRIEST/holy"):find("priest/discipline/stat%-priority%-pve%-healer$") ~= nil, "Holy Priest uses the Discipline page (Wowhead has none for Holy)")
 check(ns.StatWeights("WARRIOR/fury").dps == 0.9 and ns.StatWeights("PRIEST/shadow").hit == 1, "weapon damage counts for fighters; the first stat counts most")
+do
+    local lock = ns.StatWeights("WARLOCK/demonology")
+    check(ns.GearScore({ ITEM_MOD_FROST_DAMAGE_DONE = 6 }, lock) == 0 and ns.GearScore({ ITEM_MOD_SHADOW_DAMAGE_DONE = 6 }, lock) > 0,
+        "Frost Damage is worth nothing to a warlock, Shadow Damage is")
+end
 local savedItem, savedAlt = C_Item, AltGlanceDB
 local INFO = {
     [2001] = { "Runed Copper Breastplate", 10, "INVTYPE_CHEST", 4, 3 },   -- mail: a paladin wears it now

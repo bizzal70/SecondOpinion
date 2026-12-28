@@ -314,6 +314,25 @@ local PHRASES = {   -- the guide's words to a kind, checked in this order
 local PHYSICAL = { HUNTER = true, ROGUE = true, WARRIOR = true, ["DRUID/feral"] = true, ["PALADIN/retribution"] = true,
     ["PALADIN/protection"] = true, ["SHAMAN/enhancement"] = true }
 
+-- Damage of one school ("Frost Damage") only helps the spells of that
+-- school: the ones the spec's guide names, else the ones its class casts.
+local SCHOOLS = { "holy", "fire", "nature", "frost", "shadow", "arcane" }
+local USES = {
+    ["DRUID/balance"] = { "arcane", "nature" },
+    ["MAGE/arcane"] = { "arcane" }, ["MAGE/fire"] = { "fire" }, ["MAGE/frost"] = { "frost", "arcane" },
+    PALADIN = { "holy" }, ["PRIEST/shadow"] = { "shadow" }, PRIEST = { "holy", "shadow" },
+    SHAMAN = { "nature", "fire" },
+    ["WARLOCK/affliction"] = { "shadow" }, ["WARLOCK/demonology"] = { "fire", "shadow" }, ["WARLOCK/destruction"] = { "fire" },
+}
+local function School(key)
+    -- By the stat's own name, else by the game's words for it.
+    for _, text in ipairs({ tostring(key), type(_G[key]) == "string" and _G[key] or "" }) do
+        for _, school in ipairs(SCHOOLS) do
+            if text:upper():find(school:upper(), 1, true) then return school end
+        end
+    end
+end
+
 -- How much each kind of stat counts for a spec: { kind = weight }, best 1.
 function ns.StatWeights(key)
     local list = ns.STAT_PRIORITY[key]
@@ -337,6 +356,7 @@ function ns.StatWeights(key)
     if (PHYSICAL[class] or PHYSICAL[key]) and not weights.dps then weights.dps = 0.9 end
     weights.sta = weights.sta or 0.1   -- staying alive while leveling
     weights.armor = weights.armor or 0.1
+    for _, school in ipairs(USES[key] or USES[class] or {}) do weights[school] = weights.spell end
     return weights
 end
 
@@ -353,7 +373,7 @@ local function Kind(key)
     if key:find("PENETRATION", 1, true) then return "spellpen" end
     if key:find("HEALTH", 1, true) then return nil end
     if key:find("HEAL", 1, true) then return "heal" end
-    if key:find("SPELL_POWER", 1, true) or key:find("SPELL_DAMAGE", 1, true) or key:find("_DAMAGE_DONE", 1, true) then return "spell" end
+    if key:find("SPELL_POWER", 1, true) or key:find("SPELL_DAMAGE", 1, true) or key:find("_DAMAGE_DONE", 1, true) then return School(key) or "spell" end
     if key:find("ATTACK_POWER", 1, true) then return "ap" end
     if key:find("DEFENSE", 1, true) then return "defense" end
     if key:find("BLOCK_VALUE", 1, true) then return "blockvalue" end
