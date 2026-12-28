@@ -1254,13 +1254,14 @@ local function Create()
     end, nil, 130, 34)
     checkButton:SetPoint("LEFT", askButton, "RIGHT", L.GAP, 0)
     if checkButton.HookScript then
-        checkButton:HookScript("OnEnter", function(self)
+        checkButton.padTip = function(self)
             if not GameTooltip then return end
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            if not ns.PadHints.Own(self, "ANCHOR_TOP") then return end
             GameTooltip:SetText("I changed something")
             GameTooltip:AddLine("Press it after you change something (talents, gear, how you play). SecondOpinion compares the next 15 fights with the 20 before and tells you if it helped. Since my change then shows only the fights from now on.", 1, 1, 1, true)
             GameTooltip:Show()
-        end)
+        end
+        checkButton:HookScript("OnEnter", checkButton.padTip)
         checkButton:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end
     -- Results: your AI's read beside SecondOpinion's own numbers.
