@@ -1275,21 +1275,24 @@ local function Create()
     BuildOptions()
 end
 
-function ns.ToggleWindow(show)
+-- byItself: nobody pressed anything for it, so it takes the controller only
+-- once you've let go of the buttons.
+function ns.ToggleWindow(show, byItself)
     if not window then Create() end
     if window:IsShown() and show == nil then window:Hide(); return end
+    if byItself and not window:IsShown() and ns.DPad and ns.DPad.Wait then ns.DPad.Wait(window, 1) end
     window:Show()
     Refresh()
     C_Timer.After(0, function() if window:IsShown() then pcall(Refresh, true) end end)
 end
 
-function ns.ShowAsk()
-    ns.ToggleWindow(true)
+function ns.ShowAsk(byItself)
+    ns.ToggleWindow(true, byItself)
     OpenAsk()
 end
 
-function ns.ShowResults()
-    ns.ToggleWindow(true)
+function ns.ShowResults(byItself)
+    ns.ToggleWindow(true, byItself)
     HidePages()
     ns.OpenResults(window)
 end

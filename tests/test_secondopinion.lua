@@ -1076,6 +1076,21 @@ do
     cover:Hide()
     ns.ResultsOnLogin()
     check(not cover.__shown, "seen results don't open again")
+    -- By itself: it waits before taking the controller. By hand: it doesn't.
+    do
+        local waits, realWait, key = 0, ns.DPad.Wait, ns.Char().resultsSeen
+        ns.DPad.Wait = function(frame) if frame == SecondOpinionWindow then waits = waits + 1 end end
+        SecondOpinionWindow:Hide()
+        ns.ShowResults()
+        check(waits == 0, "opened by hand, Results has the controller at once")
+        SecondOpinionWindow:Hide(); ns.Char().resultsSeen = nil
+        ns.ResultsOnLogin()
+        check(waits == 1, "opened by itself, it waits until you've let go of the buttons")
+        ns.ShowResults(true)
+        check(waits == 1, "a window you already have open keeps them")
+        ns.DPad.Wait, ns.Char().resultsSeen = realWait, key
+        cover:Hide()
+    end
     SecondOpinionPlan[ns.FolderName()].read.verdict = "Better: idle is down."
     IN_COMBAT = true
     ns.ResultsOnLogin()

@@ -49,7 +49,7 @@ local function Reopen(words)
     if not (C_Timer and ns.ShowAsk) then return end
     C_Timer.After(2, function()
         if InCombatLockdown and InCombatLockdown() then return end
-        ns.ShowAsk()
+        ns.ShowAsk(true)
         if ns.AskSays then ns.AskSays(words) end
     end)
 end

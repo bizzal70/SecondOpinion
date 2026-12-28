@@ -1,5 +1,11 @@
 # SecondOpinion
 
+## 0.21.0
+
+- **SecondOpinion no longer grabs your controller when it opens by itself.** New results after a login, and the Ask page after a reload, now leave your buttons alone until you've let go of them for a moment. The line under the window says so while it waits. Open the window yourself and it works at once, as before.
+- **After a fight too:** if the window is still open, it waits until your thumbs have stopped.
+- **A window you can't see holds no buttons,** for example while the whole screen is hidden.
+
 ## 0.20.1
 
 - **Crafted upgrades count only the damage your spells do.** "Frost Damage" counted like Spell Power for a warlock; now each spec counts the schools it casts.

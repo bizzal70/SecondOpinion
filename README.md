@@ -110,6 +110,8 @@ Start it before the game (the first time, restart the game). Then:
 - To open the window or Ask my AI from a controller button, assign one in Options, Key Bindings, AddOns.
 - Options, **Bigger window** makes everything easier to read on a small screen.
 
+A window that opens by itself, or is still open after a fight, leaves your controller's buttons alone until you've let go of them for a moment.
+
 With a controller, tooltips keep off the window: beside it where there is room. Where there isn't, the button hints say **X Details**; X shows the tooltip under or over the row you're on, and X again puts it away.
 
 ## Commands

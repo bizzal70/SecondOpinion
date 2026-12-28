@@ -377,5 +377,5 @@ function ns.ResultsOnLogin(tries)
     end
     local plan = ns.Plan()
     ns.Print(("new results from %s (%s): /so results shows them again."):format(tostring(plan.by or "your AI"), tostring(plan.written or "?")))
-    if ns.ShowResults then ns.ShowResults() end
+    if ns.ShowResults then ns.ShowResults(true) end
 end

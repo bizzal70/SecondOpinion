@@ -11,6 +11,7 @@ local addonName, ns = ...
 --   * A bar under a window that says what the buttons do right now: A for
 --     what the cursor is on, Y for the green button, B to close.
 --   * Tooltips that keep off the window, with X for the details.
+--   * Tips for a new player, one at a time, each pointing at its button.
 --
 -- Beyond that, read only: nothing of the game's is changed, and nothing shows without a
 -- controller.
@@ -321,14 +322,17 @@ local function Answer(owner)
     if not window or not Hints.PadUI() or Fighting() then return nil end
     local room, right, scale = Room(window)
     if room == nil then return nil end
-    if not room and not window.padDetails then
+    -- A window with a strip says it there, wherever the window is.
+    local strip = window.padStrip and window.padStrip.on
+    if (strip or not room) and not window.padDetails then
         held, heldAt = owner, Hints.Current(window)
         BindX(true)
         return false
     end
     held = nil
     GameTooltip:SetOwner(owner, "ANCHOR_NONE")
-    if room then Beside(window, owner, right, scale) else ByTheRow(window, owner); BindX(true) end
+    if room then Beside(window, owner, right, scale) else ByTheRow(window, owner) end
+    if strip or not room then BindX(true) end
     return true
 end
 -- One addon's panel can sit in another's window (AuctionMate's costs in
@@ -363,14 +367,18 @@ end
 
 -- What X does now: "Details", "Hide details", or nil.
 function Hints.DetailsWord(window)
+    if Hints.TipAsks(window) then return "Got it" end
     if held and windows[window] then return Visible(held) and "Details" or nil end
     if not (window.padDetails and GameTooltip and GameTooltip.GetOwner) or Mine(GameTooltip) ~= window or not Visible(GameTooltip) then return nil end
-    return Covers(Box(GameTooltip), Box(window)) and "Hide details" or nil
+    return ((window.padStrip and window.padStrip.on) or Covers(Box(GameTooltip), Box(window))) and "Hide details" or nil
 end
 
 -- X: details on for what the cursor is on (and what it comes to next), or
 -- off again.
 function Hints.Details()
+    for window in pairs(windows) do
+        if Visible(window) and Hints.TipAsks(window) then Hints.GotIt(window) return end
+    end
     if held then
         local owner, window = held, held
         while window and not windows[window] do window = window:GetParent() end
@@ -391,8 +399,9 @@ function Hints.Details()
 end
 
 ---------------------------------------------------------------------------
--- The strip: along the bottom of a window with no room beside it, what the
--- cursor is on, always in sight. Nothing covered and nothing to press
+-- The strip: along the bottom of a window, what the cursor is on, always in
+-- sight with a controller, wherever the window sits (it came and went with
+-- the room beside the window until 28 Dec 2026). Nothing covered and nothing to press
 -- (28 Dec 2026). X Details stays for an item's whole tooltip, with what
 -- other addons add to it and what you're wearing.
 ---------------------------------------------------------------------------
@@ -426,6 +435,17 @@ local function Read(fill)
         left, right = Words(left), Words(right)
         if left then Add(Tint(left, r, g, b) .. (right and ("  " .. Tint(right, r2, g2, b2)) or "")) end
     end
+    -- The strip's own: right under the name, so it's never what doesn't fit.
+    local top = 1
+    function tip:First(text, r, g, b)
+        text = Words(text) and Tint(text, r, g, b)
+        if not text or seen[text] then return end
+        seen[text] = true
+        top = math.min(top, #lines) + 1
+        table.insert(lines, top, text)
+    end
+    -- Something it says is still loading: read again in a moment.
+    function tip:Again() loading = true end
     for method, getter in pairs({ SetBagItem = "GetBagItem", SetItemByID = "GetItemByID", SetHyperlink = "GetHyperlink",
             SetInboxItem = "GetInboxItem", SetSendMailItem = "GetSendMailItem", SetItemKey = "GetItemKey" }) do
         tip[method] = function(_, ...)
@@ -517,11 +537,11 @@ function Hints.Strip(window, up, relayout)
 end
 
 -- For the window's layout, once it has its size without the strip: how much
--- taller it has to be (0: tooltips have room beside it, or no controller).
+-- taller it has to be (0: no controller).
 function Hints.StripHeight(window)
     local strip = window.padStrip
     if not strip then return 0 end
-    local on = Hints.PadUI() and Room(window) == false
+    local on = Hints.PadUI() and true or false
     if on and not strip.on then Clear(strip) end
     strip.on = on
     strip:SetShown(on)
@@ -564,7 +584,7 @@ local function TickStrip(window)
     if not strip then return end
     if not Fighting() and strip.relayout then
         local pad = Hints.PadUI()
-        if (strip.on and not pad) or (not strip.on and pad and Room(window) == false) then Safely(strip.relayout) end
+        if (strip.on and not pad) or (not strip.on and pad) then Safely(strip.relayout) end
     end
     -- An item the game was still loading.
     if strip.on and strip.owner and strip.tries > 0 then
@@ -578,6 +598,7 @@ end
 -- Now and then: the cursor may have moved on, or a tooltip changed in place.
 local function Tick(window)
     TickStrip(window)
+    Hints.TickTip(window)
     if not Hints.PadUI() then held = nil; BindX(false) return end
     if held then
         local now, mine = Hints.Current(window)
@@ -627,6 +648,168 @@ function Hints.Watch(window, refresh)
 end
 
 ---------------------------------------------------------------------------
+-- Tips for a new player: one at a time, in a band of its own along the bottom
+-- of the window (nothing is covered), with a gold frame round the button it
+-- is about. X or a click is "Got it"; a tip never comes back by itself.
+---------------------------------------------------------------------------
+
+local TIP = 50
+
+-- The tip to show on the window's page now, with its place among the page's.
+local function TipNow(window)
+    local tips = window.padTips
+    local store = tips and tips.store()
+    if type(store) ~= "table" then return nil end
+    local page = tips.page()
+    if not page or not (store.on or tips.again == page) then return nil end
+    local pad, now, at, count = Hints.PadUI(), nil, 0, 0
+    for _, tip in ipairs(tips.pages[page] or {}) do
+        if pad or not tip.padOnly then
+            count = count + 1
+            if not now and not store.seen[tip.id] then now, at = tip, count end
+        end
+    end
+    -- What it is about isn't there yet: it waits.
+    if now and now.when then
+        local ok, yes = pcall(now.when)
+        if not (ok and yes) then return nil end
+    end
+    return now, at, count
+end
+
+-- Whether X is "Got it" now: a tip is up, and the cursor isn't elsewhere.
+function Hints.TipAsks(window)
+    local tips = window.padTips
+    if not (tips and tips.now) or not Hints.PadUI() or Fighting() then return false end
+    local button, mine = Hints.Current(window)
+    return not button or mine
+end
+
+local function Mark(window)
+    local tips = window.padTips
+    local ok, at = pcall(tips.now and tips.now.at or error)
+    if not (ok and type(at) == "table" and at.GetObjectType and Visible(at)) then tips.mark:Hide() return end
+    if tips.mark.at ~= at then
+        tips.mark.at = at
+        tips.mark:ClearAllPoints()
+        tips.mark:SetPoint("TOPLEFT", at, "TOPLEFT", -3, 3)
+        tips.mark:SetPoint("BOTTOMRIGHT", at, "BOTTOMRIGHT", 3, -3)
+    end
+    tips.mark:Show()
+end
+
+-- options: store (gives the saved { on =, seen = {} }), page (gives the name
+-- of the page on screen), pages ({ name = { tips } }), button (makes one like
+-- the window's own: parent, words, width, press), relayout, refresh (the
+-- controller's cursor, after). A tip: id, text (with {Y}), mouse (its words
+-- without a controller), at (gives what it points at), when, padOnly.
+function Hints.Tips(window, options)
+    local band = CreateFrame("Frame", nil, window)
+    window.padTips = options
+    options.band = band
+    band:SetHeight(TIP)
+    local fill = band:CreateTexture(nil, "BACKGROUND")
+    fill:SetAllPoints()
+    fill:SetColorTexture(0.24, 0.18, 0.06, 1)
+    band.text = band:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    band.text:SetJustifyH("LEFT")
+    band.text:SetJustifyV("MIDDLE")
+    band.text:SetWordWrap(true)
+    band.got = options.button(band, "Got it", 110, function() Hints.GotIt(window) end)
+    band.got:SetPoint("RIGHT", -8, 0)
+    band.text:SetPoint("TOPLEFT", 12, -4)
+    band.text:SetPoint("BOTTOMLEFT", 12, 4)
+    band.text:SetPoint("RIGHT", band.got, "LEFT", -14, 0)
+    band:Hide()
+    local mark = CreateFrame("Frame", nil, window)
+    options.mark = mark
+    if mark.EnableMouse then mark:EnableMouse(false) end
+    mark:SetFrameLevel((tonumber((window:GetFrameLevel())) or 1) + 60)
+    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT", true }, { "TOPRIGHT", "BOTTOMRIGHT", true } }) do
+        local edge = mark:CreateTexture(nil, "OVERLAY")
+        edge:SetPoint(side[1])
+        edge:SetPoint(side[2])
+        if side[3] then edge:SetWidth(3) else edge:SetHeight(3) end
+        edge:SetColorTexture(1, 0.82, 0.2, 1)
+    end
+    local since = 0
+    mark:SetScript("OnUpdate", function(_, elapsed)
+        since = (since + (elapsed or 0)) % 1.6
+        mark:SetAlpha(0.45 + 0.55 * math.abs(since / 0.8 - 1))
+    end)
+    mark:Hide()
+end
+
+local function Say(window)
+    local tips = window.padTips
+    local pad = Hints.PadUI()
+    local words = ("|cffffd14dTip %d of %d:|r  "):format(tips.place, tips.count)
+        .. Hints.Fill(not pad and tips.now.mouse or tips.now.text, 20)
+    if tips.words ~= words then
+        tips.words = words
+        tips.band.text:SetText(words)
+        local got = pad and Hints.Fill("{X}  Got it", 20) or "Got it"
+        if tips.band.got.SetLabel then tips.band.got:SetLabel(got) else tips.band.got:SetText(got) end
+    end
+    Mark(window)
+end
+
+-- For the window's layout: how much taller it has to be. up: how far over the
+-- window's bottom edge the band goes.
+function Hints.TipHeight(window, up)
+    local tips = window.padTips
+    if not tips then return 0 end
+    tips.now, tips.place, tips.count = TipNow(window)
+    if not tips.now then
+        tips.words = nil
+        tips.band:Hide()
+        tips.mark:Hide()
+        return 0
+    end
+    tips.band:ClearAllPoints()
+    tips.band:SetPoint("BOTTOMLEFT", 10, up)
+    tips.band:SetPoint("BOTTOMRIGHT", -10, up)
+    tips.band:Show()
+    Say(window)
+    return TIP + 6
+end
+
+-- Another page, a tip read, or its button came on screen.
+function Hints.TickTip(window)
+    local tips = window.padTips
+    if not tips or Fighting() then return end
+    local now = TipNow(window)
+    if now ~= tips.now then
+        Safely(tips.relayout)
+        if tips.refresh then Safely(tips.refresh) end
+    elseif now then
+        Say(window)
+    end
+end
+
+function Hints.GotIt(window)
+    local tips = window.padTips
+    if not (tips and tips.now) then return end
+    tips.store().seen[tips.now.id] = true
+    Hints.TickTip(window)
+end
+
+-- The window's Tips button: this page's tips again; with one up, no more of
+-- them. Returns whether they show now.
+function Hints.ToggleTips(window)
+    local tips = window.padTips
+    local store, page = tips.store(), tips.page()
+    if tips.now then
+        store.on, tips.again = false, nil
+    else
+        tips.again = page
+        for _, tip in ipairs(tips.pages[page] or {}) do store.seen[tip.id] = nil end
+    end
+    Hints.TickTip(window)
+    return tips.now ~= nil
+end
+
+---------------------------------------------------------------------------
 -- The bar: under the window, or over it where there is no room
 ---------------------------------------------------------------------------
 
@@ -673,6 +856,9 @@ function Hints.Bar(window)
         -- (PadClose.lua) still closes with it.
         local reach = Hints.Current(window) or window.padCloseName or window.padClose
         local line = reach and Hints.Line(window, with)
+        if ns.DPad and ns.DPad.Waiting and ns.DPad.Waiting(window) then
+            line = Hints.PadUI() and not Fighting() and "Your controller works here in a moment" or nil
+        end
         if not line then bar:Hide() return end
         local text = Hints.Fill(line)
         if bar.words ~= text then
