@@ -636,7 +636,7 @@ ns.BUILDS.PALADIN = {
         summary = "Healing build with strong mana return and Holy Shock. Solo questing is slower than Retribution because your damage stays low, but you rarely die and you are a wanted healer in dungeon groups.",
         popularity = "17.2% of Paladin leveling orders on talentsforever.com lead in Holy",
         order = "source",
-        notes = "Full 10-60 order from the talentsforever.com Holy leveling order (41% agree at 10-19, falling to 15.3% at 50-60, from only 575 builds that reach 60). After Holy Power it spends 11 points in Protection and 8 in Retribution for mana, Strength and defence rather than going deeper in Holy.",
+        notes = "Full 10-60 order from the talentsforever.com Holy leveling order (41% agree at 10-19, falling to 15.3% at 50-60, from only 575 builds that reach 60). After Holy Power it spends 11 points in Protection and 8 in Retribution for mana, Strength and defense rather than going deeper in Holy.",
         checked = "2026-11-30",
         sources = {
             { name = "Talents Forever (Paladin leveling)", url = "https://talentsforever.com/paladin/leveling" },

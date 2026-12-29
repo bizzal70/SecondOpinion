@@ -513,7 +513,7 @@ local function InfoFor(item)
         local how
         if item.entry.done and item.entry.verdict then how = "Done: SecondOpinion watched 15 fights. " .. item.entry.verdict
         elseif item.entry.done then how = "Done: SecondOpinion saw it in the game."
-        elseif it.macro and it.body then how = "The macro:\n" .. it.body .. "\n\nPress again (A on a controller) to make it as a character macro, then put it on a bar. SecondOpinion ticks it when the macro is there."
+        elseif it.macro and it.body then how = "The macro:\n" .. it.body .. ns.PadHints.Fill("\n\nPress again ({A} on a controller) to make it", 18) .. " as a character macro, then put it on a bar. SecondOpinion ticks it when the macro is there."
         elseif item.entry.watch then how = ("Play the next fights this way. SecondOpinion watches 15 fights (%d so far), compares them with the ones before, and ticks this itself."):format(item.entry.watch)
         else how = "SecondOpinion ticks this by itself when it sees it done in the game." end
         return { title = it.text, sub = "Your plan" .. (item.plan.by and (" · from " .. tostring(item.plan.by)) or ""),
@@ -523,7 +523,7 @@ local function InfoFor(item)
             sub = "No AI needed",
             saw = "SecondOpinion turns what it sees in your last 20 fights into up to 5 steps that tick themselves: talents to take, gear to wear, spells to put on a bar, and habits it watches for 15 fights.",
             sawHead = "What you get",
-            todo = "Press again (A on a controller) to make it. Want a deeper read? Ask my AI any time: its answer replaces this plan, and it sees how this one went.",
+            todo = ns.PadHints.Fill("Press again ({A} on a controller) to make it.", 18) .. " Want a deeper read? Ask my AI any time: its answer replaces this plan, and it sees how this one went.",
             todoHead = "How", colour = L.GREEN }
     elseif item.kind == "start" then
         return { title = "Getting started", saw = "SecondOpinion records every fight by itself: what you cast and when, what failed and why, the game's damage meter, and any death. Its own advice shows in this list as you play.",

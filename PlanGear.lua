@@ -349,7 +349,7 @@ function ns.ShopPart()
         return lines
     end
     if GetMoney then Add("- They have " .. Money(GetMoney()) .. " to spend.") end
-    Add("- Only items they can wear now, that reach the goal's item level, score better for their talent path than what they wear, and don't lower their main stat or armour type. Prices are what each usually sells for on their realm" ..
+    Add("- Only items they can wear now, that reach the goal's item level, score better for their talent path than what they wear, and don't lower their main stat or armor type. Prices are what each usually sells for on their realm" ..
         (choices.when and (" (AuctionMate's look at " .. choices.when .. ")") or "") .. ".")
     if (tonumber(choices.waiting) or 0) > 0 then
         Add(("- %d items were still loading from the game when this was made, so this list may be short: making the report again in a minute may list more."):format(choices.waiting))

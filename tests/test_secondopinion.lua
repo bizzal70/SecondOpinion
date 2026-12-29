@@ -545,7 +545,7 @@ local function Quick(firstAt, length)
 end
 Quick(0.5, 4); Quick(0.6, 4); Quick(0.4, 4); Quick(40, 43); Quick(nil, 10)
 local t = ns.Totals(ns.Char().fights)
-check(t.noCast == 1 and t.lateStarts == 1, "a fight with no casts and one with a 40-second first cast are recognised")
+check(t.noCast == 1 and t.lateStarts == 1, "a fight with no casts and one with a 40-second first cast are recognized")
 check(t.idlePct < 50, "they don't swamp idle time (" .. t.idlePct .. "%)")
 check(t.medianFirst and t.medianFirst < 1, "the typical first spell is the middle fight's, not the average (" .. tostring(t.medianFirst) .. ")")
 r = ns.Analyze("recent")

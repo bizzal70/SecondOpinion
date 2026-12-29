@@ -1,5 +1,10 @@
 # SecondOpinion
 
+## 0.21.5
+
+- **Your controller's own button names everywhere.** Two steps in the advice list still said A. A PlayStation controller now shows Cross, Circle, Square and Triangle there, and a Nintendo one its own letters.
+- Also with the game's controller menus turned off: the names then follow the controller you hold.
+
 ## 0.21.4
 
 - **Save, Copy for me and Load answer can no longer be stopped by the game.** With a controller the game can refuse a reload an addon asks for ("Interface action failed because of an AddOn"). They now end with a small card, One reload to finish, whose button is the game's own /reload: press A or Y.
@@ -136,19 +141,19 @@
 
 ## 0.11.1
 
-- **Crafted upgrades follow the same rules:** no recipe that lowers your main stat (Strength boots with Spell Power instead, for a Retribution paladin) or is lighter armour than you wear (a cloth sash over mail).
+- **Crafted upgrades follow the same rules:** no recipe that lowers your main stat (Strength boots with Spell Power instead, for a Retribution paladin) or is lighter armor than you wear (a cloth sash over mail).
 - The "Gear for sale" part of the report says when items were still loading, so you know to make it again for a fuller list.
 
 ## 0.11.0
 
-- **Your AI picks your gear.** With AuctionMate 1.7.0, the report you give your AI (Ask my AI) has a new part, "Gear for sale that meets their plan": for each open gear goal, the items for sale that fit (wearable now, right item level, better for your talent path, no step back in main stat or armour), with what each changes, its usual price, and your money. Your AI chooses the best for you and writes its picks on the gear step (`pick=12345, 67890`).
+- **Your AI picks your gear.** With AuctionMate 1.7.0, the report you give your AI (Ask my AI) has a new part, "Gear for sale that meets their plan": for each open gear goal, the items for sale that fit (wearable now, right item level, better for your talent path, no step back in main stat or armor), with what each changes, its usual price, and your money. Your AI chooses the best for you and writes its picks on the gear step (`pick=12345, 67890`).
 - **Paste the answer back and the picks lead.** Item tooltips say "Your AI's pick first for your plan's Main hand goal", and AuctionMate shows the picks first on its Upgrades tab, marked "AI pick".
 - AuctionMate starts looking through its prices soon after login, so the list is ready when you ask. If it isn't yet, the report says so: make it again a few seconds later.
 
 ## 0.10.2
 
 - **Only gear you can wear now.** Items for a few levels ahead are no longer pointed out.
-- **Never a step back for your path.** An item that lowers your main stat (Strength for a Retribution paladin), or is a lighter armour than you wear in that slot (leather for a paladin in mail), no longer counts as meeting your plan, however its other stats add up.
+- **Never a step back for your path.** An item that lowers your main stat (Strength for a Retribution paladin), or is a lighter armor than you wear in that slot (leather for a paladin in mail), no longer counts as meeting your plan, however its other stats add up.
 
 ## 0.10.1
 

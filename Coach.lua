@@ -853,7 +853,7 @@ Checks the game can tick by itself (use the exact names in this report):
 - `spell=Holy Strike` (on a bar, or in a macro on a bar)
 - `macro=Name; body=/cast A\n/cast B` (made with one press; name up to 16 letters, body up to 255; \n for a new line)
 - `slot=Shoulder; itemLevel=15` (slots: Head, Neck, Shoulder, Back, Chest, Wrist, Hands, Waist, Legs, Feet, Ring 1, Ring 2, Trinket 1, Trinket 2, Main hand, Off hand, Ranged)
-- `slot=Main hand; itemLevel=22; pick=12345, 67890` (a gear step with your picks: the item numbers from "Gear for sale that meets their plan", best first, up to 5. Choose for their path, their main stat and armour type, and their money. The game marks your picks first at the auction house and on item tooltips)
+- `slot=Main hand; itemLevel=22; pick=12345, 67890` (a gear step with your picks: the item numbers from "Gear for sale that meets their plan", best first, up to 5. Choose for their path, their main stat and armor type, and their money. The game marks your picks first at the auction house and on item tooltips)
 - `experiment=short label` (compares the 15 fights after it with the 20 before)
 Leave the check out for a habit (how to play): SecondOpinion then watches the 15 fights after it and ticks the step itself with what changed. The player can't tick steps.
 

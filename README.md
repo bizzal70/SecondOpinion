@@ -70,7 +70,7 @@ When your plan has gear goals ("Chest, item level 18 or better"), SecondOpinion 
 - **Any item tooltip** (bags, loot, quest rewards, vendors, links in chat) says which goal the item meets, what you wear now, and what it adds for your talents.
 - **Your bags** (with [BagMate](https://www.curseforge.com/wow/addons/bagmate)) group that gear first, under "For your plan".
 
-Only gear you can wear now and that is better for your talents counts. It's never a step back: nothing with less of your main stat (Strength for a Retribution paladin) or lighter armour than you wear there (leather for a paladin in mail).
+Only gear you can wear now and that is better for your talents counts. It's never a step back: nothing with less of your main stat (Strength for a Retribution paladin) or lighter armor than you wear there (leather for a paladin in mail).
 
 ## What's in the window
 
@@ -88,7 +88,7 @@ Also: when you target an enemy that killed you before, a line in chat says how a
 
 ## Controller and handheld
 
-With the game's controller menus on, a line under the window says what each button does right now, with pictures that match your controller (Xbox, PlayStation or Nintendo).
+With the game's controller menus on, a line under the window says what each button does right now, with pictures that match your controller (Xbox, PlayStation or Nintendo). This page uses the Xbox names: on a PlayStation controller A is Cross, B is Circle, X is Square and Y is Triangle, and on a Nintendo one A and B, and X and Y, are the other way around.
 
 - The D-pad moves through the window and **A** presses.
 - **B goes back**: it closes the Ask, Paste or Options page first.
