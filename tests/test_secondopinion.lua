@@ -12,7 +12,7 @@ local function Wait(seconds) now = now + seconds end
 date = os.date
 CLOCK = 100000
 time = function() return CLOCK end
-UnitName = function(unit) if unit == "target" then return TARGET end return "Bizzal" end
+UnitName = function(unit) if unit == "target" then return TARGET end return "Dorian" end
 GetCurrentRegionName = function() return "US" end
 GetRealmName = function() return "" end
 UnitRace = function() return "Human" end
@@ -208,9 +208,9 @@ check(texts:find("Fix first", 1, true) and texts:find("Worth doing", 1, true), "
 check(texts:find("Your fights (3)", 1, true), "the fights are listed")
 check(texts:find("All 3 fights", 1, true) and texts:find("at a glance", 1, true), "the first fights row sums them all up")
 do
-    local r = ns.Readable("Shannbizz (Tailoring) can make a Sash for your Waist: +4 Spell Power. Bizzaal can make Boots for your Feet: +5 Armor. And 4 more.")
+    local r = ns.Readable("Elowen (Tailoring) can make a Sash for your Waist: +4 Spell Power. Corwin can make Boots for your Feet: +5 Armor. And 4 more.")
     local n = select(2, r:gsub("\n", ""))
-    check(n == 2 and r:find("|cffffe39aShannbizz (Tailoring) can make a Sash for your Waist:|r +4 Spell Power.", 1, true),
+    check(n == 2 and r:find("|cffffe39aElowen (Tailoring) can make a Sash for your Waist:|r +4 Spell Power.", 1, true),
         "a wall of sentences becomes one point a line, with the part before the colon picked out: " .. r)
     check(ns.Readable("One sentence only.") == "One sentence only." and ns.Readable("a\nb. C") == "a\nb. C", "short text and text in lines stay as they are")
 end
@@ -289,7 +289,7 @@ check(type(SecondOpinionReport) == "table" and #SecondOpinionReport.lines > 10, 
 check(SecondOpinionReport.lines[1] == ns.REPORT_ABOUT and SecondOpinionReport.about == ns.REPORT_ABOUT, "the note to the AI is the file's first line")
 check(table.concat(SecondOpinionReport.lines, "\n", 3) == report, "the file's lines are the whole report, in order")
 check(SecondOpinionDB.report == nil, "the report isn't kept twice in the shared file")
-check(AllTexts():find("the SecondOpinion.lua in the Bizzal folder under World of Warcraft\\_forever_\\WTF\\Account", 1, true) ~= nil, "Ask my AI names the file to give the AI")
+check(AllTexts():find("the SecondOpinion.lua in the Dorian folder under World of Warcraft\\_forever_\\WTF\\Account", 1, true) ~= nil, "Ask my AI names the file to give the AI")
 local reloaded = false
 ReloadUI = function() reloaded = true end
 IN_COMBAT = true
@@ -326,8 +326,8 @@ ns.ShowAsk()
 check(SecondOpinionWindow.padBack() == true and SecondOpinionWindow.__shown, "B closes the Ask page first, not the window")
 check(SecondOpinionWindow.padBack() == false, "with no page open, B closes the window")
 local realUnitName = UnitName
-UnitName = function(unit) if unit == "player" then return "Shannizz", "Wolfbane" end return realUnitName(unit) end
-check(ns.FolderName() == "Shannizz-Wolfbane", "the folder name has the surname, like the game's character folder")
+UnitName = function(unit) if unit == "player" then return "Mirelle", "Stonefield" end return realUnitName(unit) end
+check(ns.FolderName() == "Mirelle-Stonefield", "the folder name has the surname, like the game's character folder")
 UnitName = realUnitName
 SecondOpinionReport = nil
 ns.WriteReport()
@@ -639,19 +639,19 @@ do
     local mine, clock = SecondOpinionChar, CLOCK
     CLOCK = 5000000
     SecondOpinionChar = {}
-    SecondOpinionDB.chars = { ["US Bizzal"] = { fights = { { id = 1 } }, snapshot = { class = "Paladin", race = "Human" }, playedAt = CLOCK, lastAsk = 1 },
+    SecondOpinionDB.chars = { ["US Dorian"] = { fights = { { id = 1 } }, snapshot = { class = "Paladin", race = "Human" }, playedAt = CLOCK, lastAsk = 1 },
         ["US Gone"] = { fights = {}, playedAt = 1 } }
     ns.charLoaded = false
     ns.MoveOldRecord()
-    check(#SecondOpinionChar.fights == 1 and SecondOpinionDB.chars["US Bizzal"], "before a restart, the old record is copied and kept (the new file isn't written yet)")
+    check(#SecondOpinionChar.fights == 1 and SecondOpinionDB.chars["US Dorian"], "before a restart, the old record is copied and kept (the new file isn't written yet)")
     ns.charLoaded = true
     ns.MoveOldRecord()
     check(#SecondOpinionChar.fights == 1 and SecondOpinionChar.lastAsk == 1, "the old record moves into this character's file")
     check(SecondOpinionDB.chars == nil, "the shared file lets go of moved and month-old records")
     SecondOpinionChar = {}
-    SecondOpinionDB.chars = { ["US Bizzal"] = { fights = { { id = 1 } }, snapshot = { class = "Warrior", race = "Orc" }, playedAt = CLOCK } }
+    SecondOpinionDB.chars = { ["US Dorian"] = { fights = { { id = 1 } }, snapshot = { class = "Warrior", race = "Orc" }, playedAt = CLOCK } }
     ns.MoveOldRecord()
-    check(#SecondOpinionChar.fights == 0 and SecondOpinionDB.chars["US Bizzal"], "a namesake of another class keeps its own record")
+    check(#SecondOpinionChar.fights == 0 and SecondOpinionDB.chars["US Dorian"], "a namesake of another class keeps its own record")
     SecondOpinionChar, CLOCK = mine, clock
     SecondOpinionDB.chars = nil
 end
@@ -796,7 +796,7 @@ do
     check(f.wandCounted, "a new fight is already counted with the wand rule")
 
     -- Wand fights saved before 0.15.1 kept their old idle; they are counted
-    -- again once, and their day with them (0.17.1, Shannin's 8 Dec fights).
+    -- again once, and their day with them (0.17.1, a priest's 8 Dec fights).
     do
         local keepF, keepD = char.fights, char.days
         local oldWand = { date = "2026-12-08 20:14:34", duration = 19.6, idle = 13.8, idleAll = 13.8, casts = {
@@ -1099,11 +1099,11 @@ do
     local week = ns.WeekLines()
     check(week and table.concat(week, " "):find("fights", 1, true), "the last 7 days sum up: " .. table.concat(week or {}, " "))
     SecondOpinionDB.alts = SecondOpinionDB.alts or {}
-    SecondOpinionDB.alts["Shanbiz-Grimbane"] = { class = "Mage", level = 18, updated = "2026-12-05", fights = 30, dps = 22, idle = 31, deaths = 0.7 }
+    SecondOpinionDB.alts["Pella-Oakheart"] = { class = "Mage", level = 18, updated = "2026-12-05", fights = 30, dps = 22, idle = 31, deaths = 0.7 }
     ns.NoteAlt(char.snapshot)
     check(SecondOpinionDB.alts[ns.FolderName()] and SecondOpinionDB.alts[ns.FolderName()].level == 24, "each character leaves a summary for the others")
     report = ns.BuildReport(char.fights)
-    check(report:find("## Their other characters", 1, true) and report:find("Shanbiz-Grimbane", 1, true) and not report:find("- " .. ns.FolderName() .. " (updated", 1, true), "the report lists the other characters, not this one")
+    check(report:find("## Their other characters", 1, true) and report:find("Pella-Oakheart", 1, true) and not report:find("- " .. ns.FolderName() .. " (updated", 1, true), "the report lists the other characters, not this one")
     check(report:find("## Experiments", 1, true) and report:find("## Enemies that killed them", 1, true) and report:find("## Last 7 days", 1, true), "the report has experiments, enemies and the week")
 
     -- Results (0.8.0): the AI's read beside SecondOpinion's numbers.
@@ -1117,7 +1117,7 @@ do
         read = { verdict = "Solid start: your talents are right, your gear is thin.",
             top = { { text = "Wear a helmet", why = "The slot is empty" }, "Fight more, wait less" },
             since = "You took Improved Judgement: damage up 6%.", good = "No deaths this week.", next = "Try the new macro for 15 fights." },
-        items = { { text = "Reach level 2", why = "x", level = 2 }, { text = "Ask Bizzaal for bracers", why = "y" } } } }
+        items = { { text = "Reach level 2", why = "x", level = 2 }, { text = "Ask Corwin for bracers", why = "y" } } } }
     local printed = #PRINTED
     ns.ResultsOnLogin()
     local texts = AllTexts()
@@ -1387,11 +1387,11 @@ do
     local noName = ns.ParsePlanText("SO-PLAN 1\nby: X\nitem: A step | why\nEND 2")
     check(noName and noName.character == me, "a block with no name is for this character")
     local realUnitName = UnitName
-    UnitName = function() return "Tester", "Wolfbane" end
+    UnitName = function() return "Tester", "Stonefield" end
     local firstOnly, _, firstNotes = ns.ParsePlanText("SO-PLAN 1 Tester\nby: X\nitem: A step | why\nEND 2")
-    check(firstOnly and table.concat(firstNotes, " "):find("taken as Tester-Wolfbane", 1, true), "only the first name is taken, and it says so")
-    local _, otherRealm = ns.ParsePlanText("SO-PLAN 1 Tester-Darkbane\nby: X\nitem: A step | why\nEND 2")
-    check(otherRealm[1] and otherRealm[1]:find("is for Tester-Darkbane", 1, true), "the same name on another realm is still refused")
+    check(firstOnly and table.concat(firstNotes, " "):find("taken as Tester-Stonefield", 1, true), "only the first name is taken, and it says so")
+    local _, otherRealm = ns.ParsePlanText("SO-PLAN 1 Tester-Millbrook\nby: X\nitem: A step | why\nEND 2")
+    check(otherRealm[1] and otherRealm[1]:find("is for Tester-Millbrook", 1, true), "the same name on another realm is still refused")
     UnitName = realUnitName
     -- A typo is fixed; a different spell one letter away isn't.
     local snapNow = char.snapshot

@@ -80,7 +80,7 @@
 
 ## 0.15.4
 
-- **Your level and class stay in view under the title.** With bigger fonts (seen on a handheld) the line used to be cut to "Bizzal, level 8...". When the full "Bizzal, level 8 Warlock" doesn't fit, it now shows a shorter form, like "Bizzal · 8 Warlock".
+- **Your level and class stay in view under the title.** With bigger fonts (seen on a handheld) the line used to be cut to "Dorian, level 8...". When the full "Dorian, level 8 Warlock" doesn't fit, it now shows a shorter form, like "Dorian · 8 Warlock".
 
 ## 0.15.3
 

@@ -644,7 +644,7 @@ function Refresh(noSnap)
         window.resultsButton:SetLabel((key and ns.Char().resultsSeen ~= key) and "Results (new)" or "Results")
     end
     -- The name line sits between the title and the period buttons; with
-    -- bigger fonts "Bizzal, level 8 Warlock" was cut to "Bizzal, level 8...".
+    -- bigger fonts "Dorian, level 8 Warlock" was cut to "Dorian, level 8...".
     -- The first form that fits is shown, so the level and class stay.
     local name, level, class = tostring(snap.name), tostring(snap.level), tostring(snap.class)
     local forms = {

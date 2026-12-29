@@ -249,8 +249,8 @@ function ns.ParsePlanText(text)
         notes[#notes + 1] = "This plan was written for a newer SecondOpinion: update it to see everything."
     end
     local me = ns.FolderName()
-    -- "Bizzal" for Bizzal-Wolfbane is an AI's slip, not another character
-    -- (but Bizzal-Darkbane is another one).
+    -- "Dorian" for Dorian-Stonefield is an AI's slip, not another character
+    -- (but Dorian-Millbrook is another one).
     local bare = plan.character and not plan.character:find("[%-%s]")
     if bare and Plain(plan.character) ~= Plain(me) and Plain(plan.character) == Plain(me:match("^[^%-]+")) then
         notes[#notes + 1] = ("Your AI wrote %s: taken as %s."):format(plan.character, me)
