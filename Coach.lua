@@ -961,3 +961,27 @@ function SecondOpinion_ActivePlan()
     end
     return out
 end
+
+-- For the Toolkit's "What should I do next?" page: the steps of this
+-- character's plan still to do, in the plan's order, { text, why, kind }.
+-- Left out: what finishes by itself (a level to reach, a step being
+-- watched). Only reads: ns.PlanState would start watching a step.
+function SecondOpinion_NextSteps()
+    local ok, list = pcall(function()
+        local out, plan = {}, ns.Plan()
+        if type(plan) ~= "table" then return out end
+        local snap = ns.Char().snapshot or {}
+        local places = ns.SpellPlaces({ spells = ns.Unique(snap.spells), bars = snap.bars, bindings = snap.bindings, macros = snap.macros })
+        for _, item in ipairs(type(plan.items) == "table" and plan.items or {}) do
+            if type(item) == "table" and type(item.text) == "string" and not item.level and not ns.PlanWatch(item) then
+                local okDone, done = pcall(ns.PlanItemDone, item, snap, places)
+                if okDone and not done then
+                    out[#out + 1] = { text = item.text, why = type(item.why) == "string" and item.why or nil,
+                        kind = item.talent and "talent" or item.spell and "spell" or item.macro and "macro" or "gear" }
+                end
+            end
+        end
+        return out
+    end)
+    return ok and list or {}
+end

@@ -1148,11 +1148,22 @@ do
     local active = SecondOpinion_ActivePlan()
     check(active and active.by == "Claude" and #active.goals == 1 and active.goals[1].slot == "Main hand" and active.goals[1].itemLevel == 22,
         "AuctionMate gets the plan's gear goals, and only those")
+    -- The steps still to do, for the Toolkit's "What should I do next?" page.
+    do
+        local kept = SecondOpinionPlan[ns.FolderName()].items
+        local watched = #(ns.Char().experiments or {})
+        SecondOpinionPlan[ns.FolderName()].items = { { text = "Reach 60", level = 60 }, { text = "Try it", experiment = "never tried" },
+            { text = "Take it", talent = "No Such Talent", rank = 1 }, { text = "A better two-hander", why = "z", slot = "Main hand", itemLevel = 999 } }
+        local steps = SecondOpinion_NextSteps()
+        check(#steps == 2 and steps[1].kind == "talent" and steps[2].kind == "gear" and steps[2].why == "z", "the Toolkit gets the steps left to do, not a level or a watched one")
+        check(#(ns.Char().experiments or {}) == watched, "and asking starts nothing")
+        SecondOpinionPlan[ns.FolderName()].items = kept
+    end
     SecondOpinionPlan = nil
     local char = ns.Char()
     local pastedWas, fromWas = char.pastedPlan, char.planFrom
     char.pastedPlan, char.planFrom = nil, nil
-    check(SecondOpinion_ActivePlan() == nil, "no plan: nothing")
+    check(SecondOpinion_ActivePlan() == nil and #SecondOpinion_NextSteps() == 0, "no plan: nothing")
     char.pastedPlan, char.planFrom = { by = "ChatGPT", pasted = "2026-12-06", items = { { text = "Ring", slot = "Ring 1", itemLevel = 5 } } }, "paste"
     active = SecondOpinion_ActivePlan()
     check(active and active.by == "ChatGPT" and active.pasted and active.goals[1].slot == "Ring 1", "a pasted plan counts the same")

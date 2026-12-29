@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.21.3
+
+- **Works with Bizzal's Forever Toolkit 0.10.0:** SecondOpinion tells the Toolkit's new "What should I do next?" list the next step of your plan.
+
 ## 0.21.2
 
 - **With a controller, the cursor starts on the first line of the list,** so you can go straight down through your advice. It started on Options.
