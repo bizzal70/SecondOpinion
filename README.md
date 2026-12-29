@@ -34,7 +34,7 @@ That's it. The Results page now shows your AI's read beside SecondOpinion's own 
 
 **What gets read.** Only the block at the end of the answer that starts `SO-PLAN` and ends `END`. It's read as plain text: nothing in it can run as code. If the AI left it out, ask: *"Please add the SO-PLAN block from the report's 'How to answer' section."* If a step names a talent or spell SecondOpinion doesn't know, it says so and suggests the closest name.
 
-**Prefer a file?** Press **Other ways**, then **Save (reloads)** on the Ask page. The UI reloads and chat says "report saved". The report is then in:
+**Prefer a file?** Press **Other ways**, then **Save (reloads)** on the Ask page, and **Reload now** on the card. The UI reloads and chat says "report saved". The report is then in:
 
 `World of Warcraft\_forever_\WTF\Account\(your account)\(a numbered folder)\(First-Last)\SavedVariables\SecondOpinion.lua`
 
@@ -104,7 +104,7 @@ The game doesn't let addons use the clipboard, so a small free helper does it fr
 
 Start it before the game (the first time, restart the game). Then:
 
-1. **Y** (Ask my AI), then **Y** again (Copy for me). The game reloads and your report is on the clipboard.
+1. **Y** (Ask my AI), then **Y** again (Copy for me), and **Y** once more (Reload now). The game reloads and your report is on the clipboard.
 2. Paste it into your AI and send. Copy its answer with the AI's own copy button.
 3. Back in the game, press **Y** (Load answer). Your plan is in.
 - To open the window or Ask my AI from a controller button, assign one in Options, Key Bindings, AddOns.

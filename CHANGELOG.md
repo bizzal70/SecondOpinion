@@ -1,5 +1,11 @@
 # SecondOpinion
 
+## 0.21.4
+
+- **Save, Copy for me and Load answer can no longer be stopped by the game.** With a controller the game can refuse a reload an addon asks for ("Interface action failed because of an AddOn"). They now end with a small card, One reload to finish, whose button is the game's own /reload: press A or Y.
+- **Not now?** Later (or B) goes back to the page you were on, and nothing is left half done.
+- New file: needs a full restart of the game (not just /reload).
+
 ## 0.21.3
 
 - **Works with Bizzal's Forever Toolkit 0.10.0:** SecondOpinion tells the Toolkit's new "What should I do next?" list the next step of your plan.

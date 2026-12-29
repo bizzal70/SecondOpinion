@@ -294,10 +294,20 @@ local reloaded = false
 ReloadUI = function() reloaded = true end
 IN_COMBAT = true
 Button("^Save %(reloads%)$").__scripts.OnClick(Button("^Save %(reloads%)$"))
-check(not reloaded, "Save doesn't reload in a fight")
+check(not reloaded and not (ns.ReloadCard() and ns.ReloadCard():IsShown()), "Save doesn't reload in a fight")
 IN_COMBAT = false
 Button("^Save %(reloads%)$").__scripts.OnClick(Button("^Save %(reloads%)$"))
-check(reloaded, "Save reloads the UI so the game writes it")
+do
+    local card = ns.ReloadCard()
+    local function Close() card:Hide(); if card.__scripts.OnHide then card.__scripts.OnHide(card) end end
+    check(card:IsShown() and not reloaded and not SecondOpinionWindow:IsShown() and SecondOpinionDB.savePending, "Save opens the reload card, and never reloads by itself")
+    check(card.go.__scripts.OnClick == nil and card.go == SecondOpinionReloadGo and card.go.__attributes.macrotext == "/reload", "its button runs nothing of ours, by a name our other addons leave Y to")
+    Close()
+    check(SecondOpinionDB.savePending == nil and SecondOpinionWindow:IsShown(), "Later: nothing is left waiting, and the Ask page is back")
+    Button("^Save %(reloads%)$").__scripts.OnClick(Button("^Save %(reloads%)$"))
+    card.__scripts.OnEvent(card, "PLAYER_REGEN_DISABLED")
+    check(not card:IsShown() and PRINTED[#PRINTED]:find("/reload after it", 1, true) and SecondOpinionDB.savePending, "a fight closes the card, and /reload after it still finishes")
+end
 ReloadUI = nil
 -- After the reload: it says whether the file was written.
 local printedBefore = #PRINTED
@@ -1728,8 +1738,14 @@ do
     local reloaded = false
     ReloadUI = function() reloaded = true end
     local ok = ns.BridgeCopy("line one\nline two")
-    check(ok and reloaded and SecondOpinionDB.clip.lines[2] == "line two" and SecondOpinionDB.clip.char == ns.FolderName(),
-        "Copy for me saves the report for the helper and reloads")
+    check(ok and not reloaded and ns.ReloadCard():IsShown() and SecondOpinionDB.clip.lines[2] == "line two" and SecondOpinionDB.clip.char == ns.FolderName(),
+        "Copy for me keeps the report for the helper and asks for the reload")
+    ns.ReloadCard():Hide(); ns.ReloadCard().__scripts.OnHide(ns.ReloadCard())
+    check(not SecondOpinionDB.clip and not SecondOpinionDB.clipPending and not ns.BridgeWaiting(), "put off: nothing waits for the helper")
+    ns.BridgeLoad()
+    check(SecondOpinionDB.loadPending and ns.ReloadCard():IsShown(), "Load answer asks for the reload too")
+    ns.ReloadCard():Hide(); ns.ReloadCard().__scripts.OnHide(ns.ReloadCard())
+    check(not SecondOpinionDB.loadPending, "and can be put off")
     SecondOpinionPlanPaste = { [ns.FolderName()] = { at = 111, text = "Here you go.\nSO-PLAN 1 " .. ns.FolderName() .. "\nby: Bridge AI\nverdict: fine\nitem: A bridged step | why\nEND 3" } }
     ns.Char().pastedPlan = nil
     ns.BridgeOnLogin()

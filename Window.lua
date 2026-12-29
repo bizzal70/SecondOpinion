@@ -839,7 +839,10 @@ local function BuildAsk()
         SecondOpinionDB.savePending = time and time() or 0
         pcall(ns.TakeSnapshot)
         pcall(ns.WriteReport)
-        if ReloadUI then ReloadUI() end
+        ns.AskReload("Your report is ready. The game writes it to its file when the screen reloads.", function()
+            SecondOpinionDB.savePending = nil
+            ns.ShowAsk()
+        end)
     end, nil, 140, 30)
     save:SetPoint("LEFT", paste, "RIGHT", 10, 0)
     askCover.save = save
@@ -971,7 +974,7 @@ local function BuildPaste()
     clear:SetPoint("LEFT", use, "RIGHT", 10, 0)
     -- With SO Bridge: the answer you copied comes in on a reload, no Ctrl+V.
     local load = L.Button(pasteCover, "Load my AI's answer (reloads)", function()
-        local ok, why = ns.BridgeLoad()
+        local ok, why = ns.BridgeLoad(ns.OpenPaste)
         if not ok then pasteCover.result:SetText("|cffff7060" .. tostring(why) .. "|r") end
     end, "go", 210, 30)
     load:SetPoint("LEFT", clear, "RIGHT", 10, 0)

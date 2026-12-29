@@ -62,17 +62,26 @@ function ns.BridgeCopy(text)
     SecondOpinionDB.clip = { at = time and time() or 0, char = ns.FolderName(), lines = lines }
     SecondOpinionDB.savePending = time and time() or 0
     SecondOpinionDB.clipPending = time and time() or 0
+    local askedBefore = ns.Char().bridgeAsked
     ns.Char().bridgeAsked = time and time() or 0
-    if ReloadUI then ReloadUI() end
+    ns.AskReload("Your report goes on the clipboard when the screen reloads.", function()
+        SecondOpinionDB.clip, SecondOpinionDB.savePending, SecondOpinionDB.clipPending = nil, nil, nil
+        ns.Char().bridgeAsked = askedBefore
+        ns.ShowAsk()
+    end)
     return true
 end
 
-function ns.BridgeLoad()
+-- back: the page to return to when the reload is put off (else Ask).
+function ns.BridgeLoad(back)
     if InCombatLockdown and InCombatLockdown() then return false, "Not in a fight: press it again when it's over." end
     SecondOpinionDB.loadPending = time and time() or 0
     pcall(ns.TakeSnapshot)
     pcall(ns.WriteReport)
-    if ReloadUI then ReloadUI() end
+    ns.AskReload("Your AI's answer comes in when the screen reloads.", function()
+        SecondOpinionDB.loadPending = nil
+        if back then back() else ns.ShowAsk() end
+    end)
     return true
 end
 
