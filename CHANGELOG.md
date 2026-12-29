@@ -1,5 +1,11 @@
 # SecondOpinion
 
+## 0.21.1
+
+- **Attack Power counts for Arms and Fury warriors.** Their guides only name Strength, so gear with Attack Power was worth nothing in the crafted upgrades and gear picks. It now counts as much as the Strength that gives it, the same as in AuctionMate. Protection paladins get the same, at the lower place their guide gives Strength.
+- **The first line in the list is no longer blank for new players.** It says "How SecondOpinion works", and its steps say when "Get a plan" appears: after 3 fights.
+- **Macros shared by all your characters aren't called useless** when this character doesn't know the spell. A shared Fishing macro on a character without Fishing was suggested for deletion.
+
 ## 0.21.0
 
 - **SecondOpinion no longer grabs your controller when it opens by itself.** New results after a login, and the Ask page after a reload, now leave your buttons alone until you've let go of them for a moment. The line under the window says so while it waits. Open the window yourself and it works at once, as before.

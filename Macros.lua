@@ -117,14 +117,16 @@ function ns.MacroFindings(snap, fights)
             "Keep one of each and delete the other in the macro window (/macro).")
     end
 
-    -- Empty, or casting nothing you know.
+    -- Empty, or casting nothing you know. Only this character's own: a
+    -- shared one can be right for another character (GamepadMacros' Fish, on
+    -- a character without Fishing).
     local empty, dead = {}, {}
     if next(known) then
         for _, macro in ipairs(macros) do
             local names = ns.MacroSpellNames(macro.body)
             if Plain(macro.body) == "" then
                 empty[#empty + 1] = macro.name
-            elseif #names > 0 and not DoesMore(macro.body) and not fromKit[macro.name] then
+            elseif macro.perChar and #names > 0 and not DoesMore(macro.body) and not fromKit[macro.name] then
                 local any = false
                 for _, name in ipairs(names) do if known[name] then any = true; break end end
                 if not any then dead[#dead + 1] = ("%s (%s)"):format(macro.name, names[1]) end
@@ -136,8 +138,8 @@ function ns.MacroFindings(snap, fights)
             "Nothing written in: " .. Words(empty) .. ".", "Delete them in the macro window (/macro), or write something in.")
     end
     if #dead > 0 then
-        Add("worth", ("%d macro%s that cast no spell you know"):format(#dead, #dead == 1 and "" or "s"),
-            "Their spells aren't in your spellbook: " .. Words(dead) .. ". A misspelled name, a spell from another class, or one you haven't learned yet does nothing when pressed. (An item's name works too: ignore those.)",
+        Add("worth", ("%d macro%s no spell you know"):format(#dead, #dead == 1 and " that casts" or "s that cast"),
+            "Not in your spellbook: " .. Words(dead) .. ". A misspelled name, a spell from another class, or one you haven't learned yet does nothing when pressed. (An item's name works too: ignore those.)",
             "Check the spelling against your spellbook (P), or delete the macro.")
     end
 

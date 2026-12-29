@@ -219,6 +219,17 @@ check(texts:find("What we saw", 1, true) and texts:find("What to do", 1, true), 
 check(texts:find("Since my change", 1, true) and texts:find("This session", 1, true) and texts:find("Last 20", 1, true), "the three periods are in the title bar")
 
 -- Check in: the period starts over.
+-- The first line for a new player has words, and points only at what's there.
+do
+    local kept = ns.Char().fights
+    ns.Char().fights = {}
+    ns.RefreshWindow()
+    local text = AllTexts()
+    check(text:find("How SecondOpinion works", 1, true), "getting started: the line has a name")
+    check(text:find("Play 3 fights", 1, true) and text:find("After 3 fights, Get a plan from SecondOpinion is in this list", 1, true), "getting started: says when the plan line comes")
+    ns.Char().fights = kept
+    ns.RefreshWindow()
+end
 Button("^I changed something$").__scripts.OnClick(Button("^I changed something$"))
 check(Button("^Undo$") ~= nil, "after marking a change, the button visibly says Undo")
 local function ButtonCount()
@@ -627,6 +638,21 @@ do
     check(ns.GearScore({ ITEM_MOD_FROST_DAMAGE_DONE = 6 }, lock) == 0 and ns.GearScore({ ITEM_MOD_SHADOW_DAMAGE_DONE = 6 }, lock) > 0,
         "Frost Damage is worth nothing to a warlock, Shadow Damage is")
 end
+-- Attack Power counts for every fighter whose guide names Strength; nobody
+-- else's weights have it added.
+do
+    for key in pairs(ns.STAT_PRIORITY) do
+        local weights = ns.StatWeights(key)
+        if weights.dps and weights.str then check(weights.ap, "Attack Power counts for " .. key) end
+    end
+    local arms, fury, prot = ns.StatWeights("WARRIOR/arms"), ns.StatWeights("WARRIOR/fury"), ns.StatWeights("WARRIOR/protection")
+    check(arms.ap == arms.str and fury.ap == fury.str, "warriors: Attack Power counts as much as the Strength that gives it")
+    local paladin = ns.StatWeights("PALADIN/protection")
+    check(paladin.ap == 6 / 14 and paladin.ap == paladin.str, "Protection paladins: as much as Strength, low on their list: " .. tostring(paladin.ap))
+    check(prot.ap == 4 / 13, "Protection keeps its guide's own place for it: " .. tostring(prot.ap))
+    for _, key in ipairs({ "MAGE/fire", "PRIEST/shadow", "WARLOCK/affliction" }) do check(not ns.StatWeights(key).ap, "no Attack Power for " .. key) end
+    check(ns.GearScore({ ITEM_MOD_ATTACK_POWER_SHORT = 20 }, arms) > ns.GearScore({ ITEM_MOD_STAMINA_SHORT = 6 }, arms), "20 Attack Power beats 6 Stamina for Arms")
+end
 local savedItem, savedAlt = C_Item, AltGlanceDB
 local INFO = {
     [2001] = { "Runed Copper Breastplate", 10, "INVTYPE_CHEST", 4, 3 },   -- mail: a paladin wears it now
@@ -831,7 +857,7 @@ do
         local text = table.concat(all, " || ")
         check(text:find("on no bar or key: Not on any button or key: Stab, Stab2, Old and Blank. You use 7 of your 18", 1, true), "macros on no bar or key, this character's only: " .. text)
         check(text:find("The same text: Stab and Stab2; Old and Shared.", 1, true), "copies, whatever the spacing and case: " .. text)
-        check(text:find("cast no spell you know: Their spells aren't in your spellbook: Old (Fireball) and Shared (Fireball).", 1, true), "macros casting no spell you know: " .. text)
+        check(text:find("1 macro that casts no spell you know: Not in your spellbook: Old (Fireball).", 1, true), "macros casting no spell you know, never a shared one (another character may use it): " .. text)
         check(text:find("1 empty macro", 1, true), "an empty one")
         check(text:find("Stab (your Melee casts all of it)", 1, true), "a macro a bigger one on your bars covers")
         check(text:find("didn't press in 20 fights: On your bars, but none of their spells was cast: Trap.", 1, true), "a MacroKit macro on your bars that nothing was pressed from")
@@ -1524,6 +1550,13 @@ do
     check(Names("WARRIOR/protection", "WARRIOR") == "Bronze Knife", "Protection is offered the one-hander, never the two-hander: " .. Names("WARRIOR/protection", "WARRIOR"))
     check(Names("PALADIN/protection", "PALADIN"):find("Broadsword") == nil, "nor a Protection paladin")
     check(Names("WARRIOR/arms", "WARRIOR") == "Heavy Broadsword", "Arms still gets it: " .. Names("WARRIOR/arms", "WARRIOR"))
+    -- A crafted item that only adds Attack Power.
+    INFO3["9103"] = { "Fighter's Belt", 14, 14, "INVTYPE_WAIST", 4, 3 }
+    S3["9103"] = { ITEM_MOD_ATTACK_POWER_SHORT = 20 }
+    check(Names("WARRIOR/arms", "WARRIOR"):find("Belt", 1, true) == nil, "not one of yours to craft yet")
+    AltGlanceDB.recipes[UnitGUID and UnitGUID("player") or "me"].Blacksmithing.list[3] = { out = 9103 }
+    check(Names("WARRIOR/arms", "WARRIOR"):find("Fighter's Belt", 1, true), "Arms is offered Attack Power: " .. Names("WARRIOR/arms", "WARRIOR"))
+    check(Names("WARRIOR/fury", "WARRIOR"):find("Fighter's Belt", 1, true), "and so is Fury: " .. Names("WARRIOR/fury", "WARRIOR"))
     C_Item, GetInventoryItemLink, AltGlanceDB = savedItem, savedLink, savedDB
     local plan = ns.ParsePlanText("SO-PLAN 1 " .. ns.FolderName() .. "\nitem: Make it | why | macro=Rev; body=/startattack\\n/cast [nostance:2] Defensive Stance; Revenge\nEND 1")
     check(plan and plan.items[1].macro == "Rev" and plan.items[1].body == "/startattack\n/cast [nostance:2] Defensive Stance; Revenge",

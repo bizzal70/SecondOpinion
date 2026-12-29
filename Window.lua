@@ -527,7 +527,7 @@ local function InfoFor(item)
             todoHead = "How", colour = L.GREEN }
     elseif item.kind == "start" then
         return { title = "Getting started", saw = "SecondOpinion records every fight by itself: what you cast and when, what failed and why, the game's damage meter, and any death. Its own advice shows in this list as you play.",
-            todo = "1. Fight a few enemies, then come back here.\n2. Get a plan: pick Get a plan from SecondOpinion in this list (no AI needed), or press Ask my AI, then Copy, and paste the report into a chat with any AI (ChatGPT, Claude, Gemini).\n3. Copy its answer and press Paste my AI's answer: its plan shows in this list and ticks itself off, and its read is under Results.\n4. Changed something? Press I changed something. After 15 fights, SecondOpinion says if it helped." }
+            todo = "1. Play 3 fights, then come back here.\n2. Get a plan. After 3 fights, Get a plan from SecondOpinion is in this list (no AI needed). Or press Ask my AI, then Copy, and paste the report into a chat with any AI (ChatGPT, Claude, Gemini).\n3. Copy its answer and press Paste my AI's answer: its plan shows in this list and ticks itself off, and its read is under Results.\n4. Changed something? Press I changed something. After 15 fights, SecondOpinion says if it helped." }
     end
     return item.info
 end
@@ -576,6 +576,12 @@ local function Fill(row, item)
         row.name:SetTextColor(1, 1, 1)
         row.desc:SetText(tostring(f.date):sub(12, 16) .. " · " .. tostring(f.zone))
         row.status:SetText(FightStatus(f))
+    elseif item.kind == "start" then
+        row.icon:SetTexture(ns.ICON)
+        row.name:SetText("How SecondOpinion works")
+        row.name:SetTextColor(1, 1, 1)
+        row.desc:SetText("new here? read this first")
+        row.status:SetText("")
     else
         row.icon:SetTexture(item.icon or ns.ICON)
         row.name:SetText(item.title)

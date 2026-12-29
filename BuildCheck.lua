@@ -354,6 +354,9 @@ function ns.StatWeights(key)
     end
     local class = key:match("^(%u+)/")
     if (PHYSICAL[class] or PHYSICAL[key]) and not weights.dps then weights.dps = 0.9 end
+    -- Strength counts for the Attack Power it gives, so Attack Power does
+    -- too (the warrior guides only name Strength).
+    if (PHYSICAL[class] or PHYSICAL[key]) and not weights.ap then weights.ap = weights.str end
     weights.sta = weights.sta or 0.1   -- staying alive while leveling
     weights.armor = weights.armor or 0.1
     for _, school in ipairs(USES[key] or USES[class] or {}) do weights[school] = weights.spell end
