@@ -1227,7 +1227,19 @@ local function Create()
     window.SmartNavigationOnSelect = function(self, button)
         if follow then follow(self, button) end
         local row = button and button.lookRow
-        if row and row.item then pcall(Choose, row.item) end
+        -- Never a second press: that makes a plan or a macro, and the first
+        -- row is chosen from the start.
+        if row and row.item and not (chosen and chosen.key == row.item.key) then pcall(Choose, row.item) end
+    end
+    -- It starts on the chosen row (the first), unless a page covers the list.
+    window.padFirst = function()
+        for _, page in ipairs({ askCover or false, pasteCover or false, help or false, options or false, ns.ResultsCover and ns.ResultsCover() or false }) do
+            if page and page:IsShown() then return nil end
+        end
+        for _, row in ipairs(list.rows) do
+            if row:IsShown() and row.item and chosen and row.item.key == chosen.key then return row end
+        end
+        return list.rows[1]
     end
 
     askButton = L.Button(window.foot, "Ask my AI", OpenAsk, "go", 130, 34)

@@ -328,6 +328,27 @@ do
     check(#list == 1, "touch: still open when the controller comes back, it keeps it")
     w:Hide(); Run()
     check(#list == 0, "touch: and lets go when closed after")
+    -- Where the cursor starts: once per opening, where the window says.
+    do
+        local savedNav, put = SmartNavigation, {}
+        SmartNavigation = { RefreshButtonGroups = function() end, SetTargetButtonForFrame = function(_, _, button) put[#put + 1] = button end }
+        local first = Frame(); first:Show()
+        w.padFirst = function() return first end
+        w:Show(); Run(); Run()
+        check(#put == 1 and put[1] == first, "start: the cursor starts where the window says")
+        Switch(false); Switch(true); Run(); Run()
+        check(#put == 1, "start: back from touch, the cursor isn't moved again")
+        w:Hide(); Run(); w:Show(); Run(); Run()
+        check(#put == 2, "start: opened again, it starts there again")
+        w:Hide(); Run(); w:Show(); Run(); fighting = true; Run()
+        check(#put == 2, "start: never in a fight")
+        fighting = false; w:Hide(); Run()
+        w.padFirst = function() return nil end
+        w:Show(); Run(); Run()
+        check(#put == 2, "start: nothing named, the game picks")
+        w:Hide(); Run()
+        w.padFirst, SmartNavigation = nil, savedNav
+    end
     -- Opened by itself: nothing taken until the buttons have been let go.
     if fresh.H.Pad.Wait then
         local P, savedPad = fresh.H.Pad, C_GamePad

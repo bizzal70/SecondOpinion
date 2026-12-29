@@ -230,6 +230,24 @@ do
     ns.Char().fights = kept
     ns.RefreshWindow()
 end
+-- The controller's cursor arriving on a line is never a press.
+do
+    local window, kept, own, made = SecondOpinionWindow, ns.Char().fights, ns.UseOwnPlan, 0
+    ns.UseOwnPlan = function() made = made + 1 return nil, "test" end
+    local first = window.padFirst()
+    check(first and first.item and first:IsShown() and first.name.__text ~= "", "the cursor starts on a line of the list")
+    window.SmartNavigationOnSelect(window, { lookRow = { item = { kind = "ownplan", key = "ownplan" } } })
+    check(made == 0, "arriving on Get a plan chooses it")
+    window.SmartNavigationOnSelect(window, { lookRow = { item = { kind = "ownplan", key = "ownplan" } } })
+    check(made == 0, "arriving again, or on the line chosen from the start, makes nothing")
+    ns.UseOwnPlan = own
+    ns.RefreshWindow()
+    -- A page over the list keeps the cursor.
+    ns.ShowAsk()
+    check(window.padFirst() == nil, "a page over the list: the cursor isn't put behind it")
+    for _, frame in ipairs(Frames()) do if rawget(frame, "padCover") and frame.__shown then frame:Hide() end end
+    check(window.padFirst() ~= nil, "and with the page gone it has a line again")
+end
 Button("^I changed something$").__scripts.OnClick(Button("^I changed something$"))
 check(Button("^Undo$") ~= nil, "after marking a change, the button visibly says Undo")
 local function ButtonCount()

@@ -1,5 +1,10 @@
 # SecondOpinion
 
+## 0.21.2
+
+- **With a controller, the cursor starts on the first line of the list,** so you can go straight down through your advice. It started on Options.
+- **Moving onto a line never does anything by itself.** The first line is selected when the window opens, so moving onto it counted as a second press: that could make a plan, or a plan's macro, without pressing A.
+
 ## 0.21.1
 
 - **Attack Power counts for Arms and Fury warriors.** Their guides only name Strength, so gear with Attack Power was worth nothing in the crafted upgrades and gear picks. It now counts as much as the Strength that gives it, the same as in AuctionMate. Protection paladins get the same, at the lower place their guide gives Strength.

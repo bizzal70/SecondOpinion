@@ -398,6 +398,20 @@ local function LetGo()
     end
 end
 
+-- Where the cursor starts when a window opens: window.padFirst() gives the
+-- button (nil: the game picks). Left alone the game takes the first button it
+-- finds, unless another is both higher and further left.
+function Pad.Start(window)
+    if not (window.padFirst and SmartNavigation and SmartNavigation.SetTargetButtonForFrame and C_Timer and C_Timer.After) then return end
+    C_Timer.After(0, function()
+        if not Seen(window) or Fighting() or not PadUI() then return end
+        local ok, first = pcall(window.padFirst)
+        if not (ok and first and first:IsVisible()) then return end
+        pcall(SmartNavigation.RefreshButtonGroups, SmartNavigation, window)
+        pcall(SmartNavigation.SetTargetButtonForFrame, SmartNavigation, window, first)
+    end)
+end
+
 function Pad.Window(window)
     if not window or windows[window] then return end
     windows[window] = { on = false }
@@ -407,6 +421,7 @@ function Pad.Window(window)
         local manager = Manager()
         if not (manager and manager.FrameShown and manager.FrameHidden) then return end
         state.on = pcall(manager.FrameShown, manager, window)
+        if state.on and state.fresh then state.fresh = false; Pad.Start(window) end
     end
     local function Detach(held)
         if not state.on and not held then return end
@@ -424,6 +439,7 @@ function Pad.Window(window)
         window:Hide(); return true
     end
     window:HookScript("OnShow", function()
+        state.fresh = true
         if C_Timer and C_Timer.After then C_Timer.After(0, function() pcall(Attach) end) else pcall(Attach) end
     end)
     window:HookScript("OnHide", function() pcall(Detach, Held(Manager(), window)) end)
