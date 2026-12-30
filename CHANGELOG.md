@@ -1,5 +1,10 @@
 # SecondOpinion
 
+## 0.21.6
+
+- **Fixed: with a controller, the cursor could hang in empty space** after you closed a page such as Options or Help. It now goes back to the button that opened it.
+- **Easier to find in the game's addon list:** it now sits under one heading with the other addons, Bizzal's Forever Toolkit.
+
 ## 0.21.5
 
 - **Your controller's own button names everywhere.** Two steps in the advice list still said A. A PlayStation controller now shows Cross, Circle, Square and Triangle there, and a Nintendo one its own letters.
