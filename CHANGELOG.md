@@ -1,5 +1,9 @@
 # SecondOpinion
 
+## 0.21.7
+
+- **Fixed: the controller's yellow arrow could float outside the window** when a list was scrolled with the mouse wheel or the scroll bar. The cursor now moves along to the nearest line you can see.
+
 ## 0.21.6
 
 - **Fixed: with a controller, the cursor could hang in empty space** after you closed a page such as Options or Help. It now goes back to the button that opened it.

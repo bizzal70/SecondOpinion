@@ -3,7 +3,7 @@
 ## Notes: Coaches you from your fights. Give its report to your own AI (ChatGPT, Claude...), paste the answer back, and see if your changes help. Type /so.
 ## Author: bizzal70
 ## Category: Bizzal's Forever Toolkit
-## Version: 0.21.6
+## Version: 0.21.7
 ## SavedVariables: SecondOpinionDB
 ## SavedVariablesPerCharacter: SecondOpinionReport, SecondOpinionChar
 ## AddonCompartmentFunc: SecondOpinion_OnAddonCompartmentClick
